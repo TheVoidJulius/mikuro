@@ -150,6 +150,8 @@
   let feedError = "";
   let connectRequestId = 0;
   let lastBacktestResult = null;
+  let lastBacktestCandles = null;
+  let lastSweep = null;
   let priceAlerts = [];
   let stream = null;
   let streamOpen = false;
@@ -1001,11 +1003,78 @@
             `<button type="button" data-trade-strategy="${key}">${escapeHtml(label)} · ${result.trades[key].length}</button>`).join("")}</div></div>
         <div id="backtestTrades"></div>
         <button class="button button-small button-outline trade-csv" type="button" data-trade-csv>Download trades as CSV</button>
-        <p class="backtest-disclosure">Newest first. Entries and exits fill at the next candle's open; a position still open at the end is closed at the final close. P&amp;L and account return include fees and slippage on both sides, at ${result.settings.exposurePct}% exposure.</p>
+        <p class="backtest-disclosure trade-note">Newest first. Entries and exits fill at the next candle's open; a position still open at the end is closed at the final close. P&amp;L and account return include fees and slippage on both sides, at ${result.settings.exposurePct}% exposure.</p>
+      </article>`);
+    const grid = MikuroBacktest.ruleParams[result.settings.rule || "ema"];
+    container.querySelector(".trade-note").closest("article").insertAdjacentHTML("afterend", `
+      <article class="surface backtest-detail-card sweep-card">
+        <div class="section-title-row"><div><div class="card-kicker">PARAMETER SWEEP · OVERFITTING CHECK</div><h2>${escapeHtml(ruleLabel(result.settings))} settings</h2></div>
+          <div class="timeframe-select sweep-window-select" role="group" aria-label="Window" hidden><button type="button" data-sweep-window="train">Training · picks best</button><button type="button" data-sweep-window="test">Test · unseen</button></div></div>
+        <div id="sweepBody"><p class="backtest-disclosure">Tries ${grid.x.values.length * grid.y.values.length} combinations of ${escapeHtml(grid.x.label.toLowerCase())} and ${escapeHtml(grid.y.label.toLowerCase())} on the same candles. The best setting is picked on the training window only, then checked on the unseen test window.</p>
+          <button class="button button-outline" type="button" data-run-sweep>Run parameter sweep</button></div>
       </article>`);
     container.hidden = false;
     renderBacktestChart(result);
     renderBacktestTrades(result, "ema");
+  }
+
+  function runParameterSweep() {
+    if (!lastBacktestCandles || !lastBacktestResult) return;
+    const body = $("#sweepBody");
+    body.innerHTML = `<p class="backtest-disclosure">Running every combination…</p>`;
+    // Let the status paint before the synchronous sweep runs.
+    window.setTimeout(() => {
+      try {
+        lastSweep = MikuroBacktest.sweep(lastBacktestCandles, lastBacktestResult.settings);
+        renderSweep("train");
+        addActivity("▦", "Parameter sweep completed", `${lastSweep.combinations} ${ruleLabel(lastBacktestResult.settings)} settings · historical research only`);
+      } catch (error) {
+        body.innerHTML = `<p class="backtest-disclosure">${escapeHtml(error.message)}</p>`;
+      }
+    }, 30);
+  }
+
+  function renderSweep(view) {
+    const sweep = lastSweep;
+    if (!sweep) return;
+    const key = view === "test" ? "testReturnPct" : "trainReturnPct";
+    const valid = sweep.cells.filter((cell) => cell.valid);
+    const scale = Math.max(0.01, ...valid.map((cell) => Math.abs(cell[key])));
+    const percent = (value) => `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`;
+    const fmt = (value) => String(value);
+    const cellFor = (x, y) => sweep.cells.find((cell) => cell.x === x && cell.y === y);
+    document.querySelectorAll("[data-sweep-window]").forEach((button) => {
+      const selected = button.dataset.sweepWindow === view;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    $(".sweep-window-select").hidden = false;
+    const rows = sweep.y.values.map((y) => `<tr><th scope="row">${fmt(y)}</th>${sweep.x.values.map((x) => {
+      const cell = cellFor(x, y);
+      if (!cell.valid) return `<td class="sweep-cell is-invalid" title="Not a valid combination">—</td>`;
+      const value = cell[key];
+      const strength = Math.round((Math.abs(value) / scale) * 55 + 8);
+      const color = value >= 0 ? "var(--green)" : "var(--red)";
+      const classes = ["sweep-cell", cell === sweep.best ? "is-best" : "", cell === sweep.defaults ? "is-default" : ""].join(" ");
+      const label = `${sweep.x.label} ${x}, ${sweep.y.label.toLowerCase()} ${y}: training ${percent(cell.trainReturnPct)} (${cell.trainTrades} trades), test ${percent(cell.testReturnPct)} (${cell.testTrades} trades)`;
+      return `<td class="${classes}" style="background: color-mix(in srgb, ${color} ${strength}%, transparent)" title="${escapeHtml(label)}">${percent(value)}${cell === sweep.best ? "<i>★</i>" : ""}</td>`;
+    }).join("")}</tr>`).join("");
+    const best = sweep.best;
+    const defaults = sweep.defaults;
+    const settingName = (cell) => `${sweep.x.label} ${cell.x} / ${sweep.y.label} ${cell.y}`;
+    const verdict = best.trainReturnPct <= 0
+      ? "No setting made money even on the training window, so this rule did not suit this period."
+      : sweep.bestTestRank > Math.ceil(sweep.combinations / 3)
+        ? "The training winner did not hold up, which is a sign of overfitting."
+        : "The training winner held up reasonably on unseen data this time. That is encouraging, not proof.";
+    $("#sweepBody").innerHTML = `
+      <div class="position-table-wrap"><table class="sweep-table">
+        <thead><tr><th class="sweep-corner">${escapeHtml(sweep.y.label)} ↓ · ${escapeHtml(sweep.x.label)} →</th>${sweep.x.values.map((x) => `<th scope="col">${fmt(x)}</th>`).join("")}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="sweep-legend"><span><i class="sweep-key is-best">★</i>Best on training</span><span><i class="sweep-key is-default"></i>Default setting</span><span class="table-muted">Hover a cell for both windows and trade counts</span></div>
+      <p class="sweep-summary">Best on training: <strong>${escapeHtml(settingName(best))}</strong> at <span class="${best.trainReturnPct >= 0 ? "positive" : "negative"}">${percent(best.trainReturnPct)}</span>. On the unseen test window it made <span class="${best.testReturnPct >= 0 ? "positive" : "negative"}">${percent(best.testReturnPct)}</span>, ranking ${sweep.bestTestRank} of ${sweep.combinations}${defaults ? `; the default setting made <span class="${defaults.testReturnPct >= 0 ? "positive" : "negative"}">${percent(defaults.testReturnPct)}</span>` : ""}. ${verdict}</p>
+      <p class="backtest-disclosure">Training window: ${sweep.trainBars} candles; test window: ${sweep.testBars} candles. Costs and ${lastBacktestResult.settings.exposurePct}% exposure included. Picking the best of many settings inflates the training result; judge it by the test window.</p>`;
   }
 
   function statRows(result) {
@@ -1073,6 +1142,8 @@
       const endMs = Date.now();
       const startMs = endMs - durationSeconds * 1000;
       const candles = await loadBacktestCandles(productId, startMs, endMs, settings.granularity);
+      lastBacktestCandles = candles;
+      lastSweep = null;
       const result = MikuroBacktest.run(candles, settings);
       result.walkForward = MikuroBacktest.runWalkForward(candles, settings, 4);
       const reportSaved = saveBacktestReport(productId, result);
@@ -1721,6 +1792,15 @@
     }
     if (event.target.closest("[data-trade-csv]") && lastBacktestResult) {
       downloadTradesCsv(lastBacktestResult, $("#backtestTrades").dataset.strategy);
+      return;
+    }
+    if (event.target.closest("[data-run-sweep]")) {
+      runParameterSweep();
+      return;
+    }
+    const sweepWindow = event.target.closest("[data-sweep-window]");
+    if (sweepWindow) {
+      renderSweep(sweepWindow.dataset.sweepWindow);
       return;
     }
     const tradeToggle = event.target.closest("[data-trade-toggle]");

@@ -177,3 +177,31 @@ test("mean-reversion and breakout rules actually trade on a swinging series", ()
 test("rejects unknown rule strategies", () => {
   assert.throws(() => globalThis.MikuroBacktest.run(makeCandles(), { ...settings, rule: "magic" }), /supported rule strategy/);
 });
+
+test("parameter sweep scores every grid cell and agrees with a normal backtest at the defaults", () => {
+  const candles = makeCandles();
+  for (const rule of Object.keys(globalThis.MikuroBacktest.rules)) {
+    const result = globalThis.MikuroBacktest.sweep(candles, { ...settings, rule });
+    const grid = globalThis.MikuroBacktest.ruleParams[rule];
+
+    assert.equal(result.cells.length, grid.x.values.length * grid.y.values.length, rule);
+    const valid = result.cells.filter((cell) => cell.valid);
+    assert.equal(result.combinations, valid.length);
+    for (const cell of valid) {
+      assert(Number.isFinite(cell.trainReturnPct) && Number.isFinite(cell.testReturnPct), `${rule} ${cell.x}/${cell.y}`);
+    }
+    // Best is chosen on training data only.
+    assert.equal(result.best.trainReturnPct, Math.max(...valid.map((cell) => cell.trainReturnPct)));
+    assert(result.bestTestRank >= 1 && result.bestTestRank <= valid.length);
+
+    const normal = globalThis.MikuroBacktest.run(candles, { ...settings, rule });
+    assert(Math.abs(result.defaults.testReturnPct - normal.ema.totalReturnPct) < 1e-9, `${rule} defaults mismatch`);
+  }
+});
+
+test("sweep skips impossible combinations", () => {
+  const result = globalThis.MikuroBacktest.sweep(makeCandles(), { ...settings, rule: "ema" });
+  const impossible = result.cells.filter((cell) => !cell.valid);
+  assert(impossible.length > 0);
+  assert(impossible.every((cell) => cell.x >= cell.y));
+});

@@ -42,6 +42,7 @@ No package installation or build step is required.
 - Shows a chronological 70/30 holdout, plus four expanding walk-forward folds and per-fold stability summaries. Each fold starts from its own balance.
 - Includes user-editable fee and slippage assumptions. Defaults are illustrative placeholders, not current Coinbase quotes.
 - Downloads the simulated trade list for any strategy as CSV.
+- Runs a parameter sweep heatmap for the chosen rule (e.g. every EMA fast/slow pair). The best setting is picked on the training window only, then shown on the unseen test window with its rank, so overfitting is visible.
 - Saves the most recent 10 report summaries, assumptions, and fold metrics in this browser; reports can be downloaded as JSON. Historical reports are not sent to a server.
 - These are exploratory checks, not a production research pipeline or proof of a persistent edge. The simplified model omits market impact, queue position, partial fills, taxes, funding, data revisions, and other real-world effects. Missing candle intervals are reported but returns span those gaps.
 

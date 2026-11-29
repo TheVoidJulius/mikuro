@@ -103,6 +103,14 @@
     donchian: "Donchian 20/10 breakout",
   });
 
+  // Default parameters per rule, and the grid the parameter sweep explores (x = columns, y = rows).
+  const RULE_PARAMS = Object.freeze({
+    ema: { defaults: { fast: 12, slow: 26 }, x: { key: "fast", label: "Fast EMA", values: [5, 8, 12, 16, 20, 26] }, y: { key: "slow", label: "Slow EMA", values: [20, 26, 35, 50, 75, 100, 150] } },
+    rsi: { defaults: { buyBelow: 30, sellAbove: 55 }, x: { key: "buyBelow", label: "Buy when RSI below", values: [20, 25, 30, 35, 40] }, y: { key: "sellAbove", label: "Sell when RSI above", values: [50, 55, 60, 65, 70] } },
+    bollinger: { defaults: { period: 20, width: 2 }, x: { key: "period", label: "Band period", values: [10, 15, 20, 30, 40] }, y: { key: "width", label: "Band width (σ)", values: [1.5, 2, 2.5, 3] } },
+    donchian: { defaults: { entry: 20, exit: 10 }, x: { key: "entry", label: "Breakout lookback", values: [10, 20, 30, 40, 55] }, y: { key: "exit", label: "Exit lookback", values: [5, 10, 15, 20] } },
+  });
+
   function simpleAverage(values, index, period) {
     let sum = 0;
     for (let cursor = index - period + 1; cursor <= index; cursor += 1) sum += values[cursor];
@@ -130,13 +138,15 @@
 
   // Long/flat signals for the chosen rule. signals[index] decides the position held over
   // the next candle and only reads data up to and including candle `index`.
-  function ruleSignals(rule, candles, startIndex) {
+  function ruleSignals(rule, candles, startIndex, overrides = {}) {
+    if (!Object.hasOwn(RULE_PARAMS, rule)) throw new Error("Choose a supported rule strategy.");
+    const params = { ...RULE_PARAMS[rule].defaults, ...overrides };
     const closes = candles.map((candle) => candle.close);
     const signals = Array(candles.length).fill(0);
     const last = candles.length - 1;
     if (rule === "ema") {
-      const fast = exponentialAverage(closes, 12);
-      const slow = exponentialAverage(closes, 26);
+      const fast = exponentialAverage(closes, params.fast);
+      const slow = exponentialAverage(closes, params.slow);
       for (let index = startIndex; index < last; index += 1) signals[index] = Number(fast[index] > slow[index]);
       return signals;
     }
@@ -146,26 +156,27 @@
       const rsi = relativeStrength(closes, 14);
       for (let index = startIndex; index < last; index += 1) {
         if (rsi[index] === null) continue;
-        if (!holding && rsi[index] < 30) holding = true;
-        else if (holding && rsi[index] > 55) holding = false;
+        if (!holding && rsi[index] < params.buyBelow) holding = true;
+        else if (holding && rsi[index] > params.sellAbove) holding = false;
         signals[index] = Number(holding);
       }
     } else if (rule === "bollinger") {
-      for (let index = Math.max(startIndex, 19); index < last; index += 1) {
-        const mean = simpleAverage(closes, index, 20);
+      const period = params.period;
+      for (let index = Math.max(startIndex, period - 1); index < last; index += 1) {
+        const mean = simpleAverage(closes, index, period);
         let variance = 0;
-        for (let cursor = index - 19; cursor <= index; cursor += 1) variance += (closes[cursor] - mean) ** 2;
-        const lowerBand = mean - 2 * Math.sqrt(variance / 20);
+        for (let cursor = index - period + 1; cursor <= index; cursor += 1) variance += (closes[cursor] - mean) ** 2;
+        const lowerBand = mean - params.width * Math.sqrt(variance / period);
         if (!holding && closes[index] < lowerBand) holding = true;
         else if (holding && closes[index] >= mean) holding = false;
         signals[index] = Number(holding);
       }
     } else if (rule === "donchian") {
-      for (let index = Math.max(startIndex, 20); index < last; index += 1) {
+      for (let index = Math.max(startIndex, params.entry, params.exit); index < last; index += 1) {
         let highest = -Infinity;
         let lowest = Infinity;
-        for (let cursor = index - 20; cursor < index; cursor += 1) highest = Math.max(highest, candles[cursor].high);
-        for (let cursor = index - 10; cursor < index; cursor += 1) lowest = Math.min(lowest, candles[cursor].low);
+        for (let cursor = index - params.entry; cursor < index; cursor += 1) highest = Math.max(highest, candles[cursor].high);
+        for (let cursor = index - params.exit; cursor < index; cursor += 1) lowest = Math.min(lowest, candles[cursor].low);
         if (!holding && closes[index] > highest) holding = true;
         else if (holding && closes[index] < lowest) holding = false;
         signals[index] = Number(holding);
@@ -410,6 +421,59 @@
     return { foldCount, initialTrainingBars, folds: results, summary };
   }
 
+  // Parameter sweep: every grid combination is scored on the training window (first 70%) and,
+  // separately, on the unseen test window. Ranking uses training only, so the test column shows
+  // how much of the "best" setting was overfitting.
+  const SWEEP_WARMUP = 50;
+
+  function sweep(candles, settings) {
+    validateCandles(candles, settings);
+    const rule = settings.rule || "ema";
+    const grid = RULE_PARAMS[rule];
+    const splitIndex = Math.floor(candles.length * 70 / 100);
+    if (splitIndex - SWEEP_WARMUP < 20) throw new Error("Not enough training history for a parameter sweep.");
+    const trainCandles = candles.slice(0, splitIndex + 1);
+    const cells = [];
+    for (const y of grid.y.values) {
+      for (const x of grid.x.values) {
+        const params = { ...grid.defaults, [grid.x.key]: x, [grid.y.key]: y };
+        if (rule === "ema" && params.fast >= params.slow) {
+          cells.push({ x, y, valid: false });
+          continue;
+        }
+        if (rule === "rsi" && params.buyBelow >= params.sellAbove) {
+          cells.push({ x, y, valid: false });
+          continue;
+        }
+        const train = simulate(trainCandles, ruleSignals(rule, trainCandles, SWEEP_WARMUP, params), SWEEP_WARMUP, settings);
+        const test = simulate(candles, ruleSignals(rule, candles, splitIndex, params), splitIndex, settings);
+        cells.push({
+          x, y, valid: true,
+          trainReturnPct: train.metrics.totalReturnPct,
+          trainTrades: train.metrics.trades,
+          testReturnPct: test.metrics.totalReturnPct,
+          testTrades: test.metrics.trades,
+        });
+      }
+    }
+    const valid = cells.filter((cell) => cell.valid);
+    const best = valid.reduce((top, cell) => (cell.trainReturnPct > top.trainReturnPct ? cell : top), valid[0]);
+    const defaults = valid.find((cell) => cell.x === grid.defaults[grid.x.key] && cell.y === grid.defaults[grid.y.key]);
+    const testRank = [...valid].sort((left, right) => right.testReturnPct - left.testReturnPct).indexOf(best) + 1;
+    return {
+      rule,
+      x: grid.x,
+      y: grid.y,
+      cells,
+      best,
+      defaults,
+      bestTestRank: testRank,
+      combinations: valid.length,
+      trainBars: splitIndex - SWEEP_WARMUP,
+      testBars: candles.length - splitIndex,
+    };
+  }
+
   function trainMlModel(candles, decisionIndex = candles.length - 1) {
     if (!Array.isArray(candles) || decisionIndex < FEATURE_LOOKBACK + MIN_TRAINING_SAMPLES + 1 ||
       decisionIndex >= candles.length) {
@@ -431,7 +495,9 @@
     trainMlModel,
     predictMlProbability,
     ruleSignals,
+    sweep,
     rules: RULES,
+    ruleParams: RULE_PARAMS,
     minimumCandles: MIN_CANDLES,
     minimumMlObservations: FEATURE_LOOKBACK + MIN_TRAINING_SAMPLES + 2,
   });
