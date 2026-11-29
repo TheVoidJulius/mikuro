@@ -628,6 +628,10 @@ body {
 .trade-toggle { margin-top: 10px; }
 .trade-csv { margin-top: 12px; }
 .alerts-card { margin-top: 13px; padding: 16px; }
+.explain-card { padding: 16px; border-left: 2px solid var(--lilac); }
+.explain-text { margin-top: 12px; }
+.explain-text p { margin: 0 0 10px; color: var(--text); font-size: 12px; line-height: 1.65; }
+.explain-error { color: var(--orange); }
 .sweep-table { width: 100%; margin-top: 14px; border-collapse: separate; border-spacing: 3px; font: 9px var(--mono); }
 .sweep-table th { padding: 6px 4px; color: var(--muted-2); font-weight: 500; text-align: center; white-space: nowrap; }
 .sweep-table th.sweep-corner { color: var(--muted); font-family: var(--font); font-size: 9px; text-align: left; }

@@ -24,7 +24,7 @@ Run the unit tests with Node.js:
 node --test backtest.test.js paper-engine.test.js
 ```
 
-No package installation or build step is required.
+No build step is required. `npm install` is only needed for the optional AI explainer function.
 
 ## Market data and privacy
 
@@ -61,6 +61,12 @@ No package installation or build step is required.
 - Pause retains any simulated position. Emergency stop halts the account and flattens only when a sufficiently fresh public quote is available; otherwise the position is retained and visibly flagged.
 - The account and recent simulated fills are persisted in local browser storage. Reloading always disarms the engine; it must be explicitly re-armed. It only runs while the page is open, can be interrupted by browser/device failure, and is not an authoritative audit ledger.
 - This simulator is not connected to a broker. It does not create real orders, fills, holdings, or investment recommendations.
+
+## AI explainer (optional)
+
+After a backtest, **Explain with AI** sends the summary numbers (no account data) to a Vercel serverless function, `api/explain.js`, which asks Claude (`claude-opus-5-5`) for a short plain-English explanation of what drove each result and the main reasons to distrust it. It explains; it never recommends trades or predicts prices.
+
+To turn it on, add an `ANTHROPIC_API_KEY` environment variable in the Vercel project settings and redeploy. Until then the button says it is not set up. The key stays on the server. The endpoint only accepts same-site POSTs with a small, validated body and is rate-limited per visitor (best effort), but each explanation is a paid API call on your key. Refused requests are retried server-side on a fallback model (`fallbacks: "default"`).
 
 ## Install as an app
 

@@ -1,0 +1,14 @@
+{
+  "name": "mikuro",
+  "private": true,
+  "description": "Trading research workspace: backtests and a paper-only engine on Coinbase public data.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  }
+}

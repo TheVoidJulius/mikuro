@@ -969,6 +969,10 @@
       <div class="backtest-metrics">
         ${metrics.map(([label, values]) => `<article class="surface backtest-metric"><span>${escapeHtml(label)}</span><strong class="${tone(values.totalReturnPct)}">${percent(values.totalReturnPct)}</strong><small>${money(values.finalEquity)} ending value</small></article>`).join("")}
       </div>
+      <article class="surface explain-card">
+        <div class="section-title-row"><div><div class="card-kicker">AI EXPLAINER · CLAUDE</div><h2>What drove these results?</h2></div><button class="button button-small button-outline" type="button" data-explain-backtest>Explain with AI</button></div>
+        <div id="explainBody"><p class="backtest-disclosure">Sends these summary numbers (no account data) to Claude for a plain-English explanation and the main reasons to be skeptical. It explains; it does not recommend trades.</p></div>
+      </article>
       <article class="surface backtest-chart-card">
         <div class="section-title-row"><div><div class="card-kicker">HYPOTHETICAL EQUITY</div><h2>Strategy comparison</h2></div><span class="table-muted">${result.candles} candles loaded</span></div>
         <div class="backtest-plot"><svg id="backtestEquityChart" class="backtest-chart" viewBox="0 0 760 220" preserveAspectRatio="none" role="img" aria-label="Out-of-sample equity curves for the rule strategy, logistic regression, and buy-and-hold"></svg><div class="backtest-axis" id="backtestEquityAxis" aria-hidden="true"></div></div>
@@ -1075,6 +1079,72 @@
       <div class="sweep-legend"><span><i class="sweep-key is-best">★</i>Best on training</span><span><i class="sweep-key is-default"></i>Default setting</span><span class="table-muted">Hover a cell for both windows and trade counts</span></div>
       <p class="sweep-summary">Best on training: <strong>${escapeHtml(settingName(best))}</strong> at <span class="${best.trainReturnPct >= 0 ? "positive" : "negative"}">${percent(best.trainReturnPct)}</span>. On the unseen test window it made <span class="${best.testReturnPct >= 0 ? "positive" : "negative"}">${percent(best.testReturnPct)}</span>, ranking ${sweep.bestTestRank} of ${sweep.combinations}${defaults ? `; the default setting made <span class="${defaults.testReturnPct >= 0 ? "positive" : "negative"}">${percent(defaults.testReturnPct)}</span>` : ""}. ${verdict}</p>
       <p class="backtest-disclosure">Training window: ${sweep.trainBars} candles; test window: ${sweep.testBars} candles. Costs and ${lastBacktestResult.settings.exposurePct}% exposure included. Picking the best of many settings inflates the training result; judge it by the test window.</p>`;
+  }
+
+  function explainSummary(result) {
+    const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    const intervals = { 3600: "1 hour", 21600: "6 hours", 86400: "1 day" };
+    const metrics = (key) => {
+      const values = result[key];
+      return {
+        name: seriesLabel(key, result.settings),
+        totalReturnPct: values.totalReturnPct,
+        maxDrawdownPct: values.maxDrawdownPct,
+        annualizedSharpe: values.annualizedSharpe,
+        annualizedSortino: values.annualizedSortino,
+        trades: values.trades,
+        winRatePct: values.winRatePct,
+        avgWinPct: values.avgWinPct,
+        avgLossPct: values.avgLossPct,
+        profitFactor: values.profitFactor,
+        avgHoldingHours: Number.isFinite(values.avgBarsHeld) ? (values.avgBarsHeld * result.settings.granularity) / 3600 : null,
+        timeInMarketPct: values.timeInMarketPct,
+      };
+    };
+    const sweep = lastSweep && lastSweep.rule === (result.settings.rule || "ema") ? {
+      combinations: lastSweep.combinations,
+      best: `${lastSweep.x.label} ${lastSweep.best.x} / ${lastSweep.y.label} ${lastSweep.best.y}`,
+      bestTrainReturnPct: lastSweep.best.trainReturnPct,
+      bestTestReturnPct: lastSweep.best.testReturnPct,
+      bestTestRank: lastSweep.bestTestRank,
+      defaultTestReturnPct: lastSweep.defaults?.testReturnPct ?? null,
+    } : undefined;
+    return {
+      product: result.product,
+      period: `${date.format(new Date(result.testStart * 1000))} to ${date.format(new Date(result.testEnd * 1000))}`,
+      interval: intervals[result.settings.granularity],
+      testCandles: result.testBars,
+      feePct: result.settings.feePct,
+      slippagePct: result.settings.slippagePct,
+      exposurePct: result.settings.exposurePct,
+      strategies: { rule: metrics("ema"), ml: metrics("ml"), benchmark: metrics("benchmark") },
+      walkForward: result.walkForward.folds.map((fold) => ({ rule: fold.ema.totalReturnPct, ml: fold.ml.totalReturnPct, benchmark: fold.benchmark.totalReturnPct })),
+      sweep,
+    };
+  }
+
+  async function explainBacktest(button) {
+    if (!lastBacktestResult) return;
+    const body = $("#explainBody");
+    button.disabled = true;
+    body.innerHTML = `<p class="backtest-disclosure">Asking Claude… this can take up to half a minute.</p>`;
+    try {
+      const response = await fetch("/api/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(explainSummary(lastBacktestResult)),
+      });
+      const data = await response.json().catch(() => ({}));
+      if ([404, 405, 501].includes(response.status) && !data.error) throw new Error("The AI explainer only runs on the deployed site, not on a local static server.");
+      if (!response.ok) throw new Error(data.message || data.error || `The explainer returned an error (${response.status}).`);
+      body.innerHTML = `<div class="explain-text">${String(data.explanation).split(/\n{2,}/).map((paragraph) => `<p>${escapeHtml(paragraph.trim())}</p>`).join("")}</div>
+        <p class="backtest-disclosure">Written by ${escapeHtml(data.model || "Claude")} from the numbers above. AI explanations can be wrong; this is not financial advice.</p>`;
+      button.textContent = "Explain again";
+    } catch (error) {
+      body.innerHTML = `<p class="backtest-disclosure explain-error">${escapeHtml(error.message || "The explainer is unavailable.")}</p>`;
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function statRows(result) {
@@ -1792,6 +1862,11 @@
     }
     if (event.target.closest("[data-trade-csv]") && lastBacktestResult) {
       downloadTradesCsv(lastBacktestResult, $("#backtestTrades").dataset.strategy);
+      return;
+    }
+    const explainButton = event.target.closest("[data-explain-backtest]");
+    if (explainButton) {
+      void explainBacktest(explainButton);
       return;
     }
     if (event.target.closest("[data-run-sweep]")) {
