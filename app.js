@@ -609,6 +609,15 @@
     { key: "benchmark", label: "Buy & hold", token: "--green" },
   ];
 
+  // The rule slot is stored under "ema" for backward compatibility; its label follows the chosen rule.
+  function ruleLabel(settings) {
+    return MikuroBacktest.rules[settings?.rule || "ema"] || MikuroBacktest.rules.ema;
+  }
+
+  function seriesLabel(key, settings) {
+    return key === "ema" ? ruleLabel(settings) : BACKTEST_SERIES.find((series) => series.key === key).label;
+  }
+
   function svgElement(name, attributes) {
     const element = document.createElementNS(SVG_NS, name);
     Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
@@ -706,8 +715,8 @@
         line.setAttribute("x2", xAt(index));
         line.setAttribute("visibility", "visible");
       });
-      tooltip.innerHTML = `<strong>${escapeHtml(timeFormat.format(new Date(curve[index].time * 1000)))} UTC</strong>${BACKTEST_SERIES.map(({ key, label }) =>
-        `<span><i class="legend-${key}"></i>${label}<b>${money(result.curves[key][index].equity)}</b><em>${drawdowns[key][index] > 0.005 ? `-${drawdowns[key][index].toFixed(2)}%` : "at peak"}</em></span>`).join("")}`;
+      tooltip.innerHTML = `<strong>${escapeHtml(timeFormat.format(new Date(curve[index].time * 1000)))} UTC</strong>${BACKTEST_SERIES.map(({ key }) =>
+        `<span><i class="legend-${key}"></i>${escapeHtml(seriesLabel(key, result.settings))}<b>${money(result.curves[key][index].equity)}</b><em>${drawdowns[key][index] > 0.005 ? `-${drawdowns[key][index].toFixed(2)}%` : "at peak"}</em></span>`).join("")}`;
       tooltip.hidden = false;
       const card = tooltip.offsetParent.getBoundingClientRect();
       const left = event.clientX - card.left;
@@ -785,7 +794,7 @@
     container.innerHTML = state.backtests.map((report) => `
       <div class="report-archive-row">
         <div><strong>${escapeHtml(report.product)}</strong><small>${escapeHtml(new Date(report.createdAt).toLocaleString())} · ${report.candles} candles · ${report.walkForward.folds.length} folds</small></div>
-        <div class="report-archive-metrics"><span>EMA ${report.ema.totalReturnPct >= 0 ? "+" : ""}${report.ema.totalReturnPct.toFixed(2)}%</span><span>ML ${report.ml.totalReturnPct >= 0 ? "+" : ""}${report.ml.totalReturnPct.toFixed(2)}%</span></div>
+        <div class="report-archive-metrics"><span>${escapeHtml((report.settings?.rule || "ema").toUpperCase())} ${report.ema.totalReturnPct >= 0 ? "+" : ""}${report.ema.totalReturnPct.toFixed(2)}%</span><span>ML ${report.ml.totalReturnPct >= 0 ? "+" : ""}${report.ml.totalReturnPct.toFixed(2)}%</span></div>
         <button class="button button-small button-outline" type="button" data-export-backtest="${escapeHtml(report.id)}">Download JSON</button>
       </div>`).join("");
   }
@@ -800,7 +809,7 @@
       ...report,
       schemaVersion: 1,
       disclaimer: "Historical research only. Simulated results are not investment advice or evidence of future performance. No orders were placed.",
-      methodology: "70/30 chronological holdout plus four expanding walk-forward folds; EMA and logistic-regression challenger; editable fee/slippage assumptions; no fills, leverage, or market-impact model.",
+      methodology: `70/30 chronological holdout plus four expanding walk-forward folds; ${ruleLabel(report.settings)} rule (stored under "ema") and logistic-regression challenger; editable fee/slippage assumptions; no fills, leverage, or market-impact model.`,
     };
     const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -820,31 +829,27 @@
     const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
     const startDate = dateFormat.format(new Date(result.testStart * 1000));
     const endDate = dateFormat.format(new Date(result.testEnd * 1000));
-    const metrics = [
-      ["EMA rule", result.ema],
-      ["ML challenger", result.ml],
-      ["Buy & hold", result.benchmark],
-    ];
+    const metrics = BACKTEST_SERIES.map(({ key }) => [seriesLabel(key, result.settings), result[key], key]);
     container.innerHTML = `
       <div class="backtest-result-heading">
         <div><div class="card-kicker">OUT-OF-SAMPLE RESULTS</div><h2>${escapeHtml(product)}</h2><p>${startDate} – ${endDate} · ${result.testBars} test candles</p></div>
         <span class="backtest-mode">70% train · 30% test</span>
       </div>
       <div class="backtest-metrics">
-        ${metrics.map(([label, values]) => `<article class="surface backtest-metric"><span>${label}</span><strong class="${tone(values.totalReturnPct)}">${percent(values.totalReturnPct)}</strong><small>${money(values.finalEquity)} ending value</small></article>`).join("")}
+        ${metrics.map(([label, values]) => `<article class="surface backtest-metric"><span>${escapeHtml(label)}</span><strong class="${tone(values.totalReturnPct)}">${percent(values.totalReturnPct)}</strong><small>${money(values.finalEquity)} ending value</small></article>`).join("")}
       </div>
       <article class="surface backtest-chart-card">
         <div class="section-title-row"><div><div class="card-kicker">HYPOTHETICAL EQUITY</div><h2>Strategy comparison</h2></div><span class="table-muted">${result.candles} candles loaded</span></div>
-        <div class="backtest-plot"><svg id="backtestEquityChart" class="backtest-chart" viewBox="0 0 760 220" preserveAspectRatio="none" role="img" aria-label="Out-of-sample equity curves for EMA rule, logistic regression, and buy-and-hold"></svg><div class="backtest-axis" id="backtestEquityAxis" aria-hidden="true"></div></div>
+        <div class="backtest-plot"><svg id="backtestEquityChart" class="backtest-chart" viewBox="0 0 760 220" preserveAspectRatio="none" role="img" aria-label="Out-of-sample equity curves for the rule strategy, logistic regression, and buy-and-hold"></svg><div class="backtest-axis" id="backtestEquityAxis" aria-hidden="true"></div></div>
         <div class="backtest-subchart-label">Drawdown from peak</div>
         <div class="backtest-plot backtest-plot-drawdown"><svg id="backtestDrawdownChart" class="backtest-drawdown-chart" viewBox="0 0 760 90" preserveAspectRatio="none" role="img" aria-label="Drawdown from each strategy's running peak"></svg><div class="backtest-axis" id="backtestDrawdownAxis" aria-hidden="true"></div></div>
         <div class="backtest-dates" id="backtestDates" aria-hidden="true"></div>
         <div class="backtest-tooltip" id="backtestTooltip" role="status" hidden></div>
-        <div class="backtest-legend"><span><i class="legend-ema"></i>EMA rule</span><span><i class="legend-ml"></i>ML challenger</span><span><i class="legend-benchmark"></i>Buy &amp; hold</span><span class="table-muted">Dotted line: starting capital · hover or tap for values</span></div>
+        <div class="backtest-legend"><span><i class="legend-ema"></i>${escapeHtml(ruleLabel(result.settings))}</span><span><i class="legend-ml"></i>ML challenger</span><span><i class="legend-benchmark"></i>Buy &amp; hold</span><span class="table-muted">Dotted line: starting capital · hover or tap for values</span></div>
       </article>
       <article class="surface backtest-detail-card">
         <div class="section-title-row"><div><div class="card-kicker">TEST METRICS</div><h2>Costs included · ${result.settings.exposurePct}% max exposure</h2></div></div>
-        <div class="position-table-wrap"><table class="position-table backtest-table stats-table"><thead><tr><th>METRIC</th>${metrics.map(([label]) => `<th>${label.toUpperCase()}</th>`).join("")}</tr></thead><tbody>
+        <div class="position-table-wrap"><table class="position-table backtest-table stats-table"><thead><tr><th>METRIC</th>${metrics.map(([label]) => `<th>${escapeHtml(label.toUpperCase())}</th>`).join("")}</tr></thead><tbody>
           ${statRows(result).map(([label, hint, cell]) => `<tr><td><strong>${label}</strong><small>${hint}</small></td>${metrics.map(([, values]) => cell(values)).join("")}</tr>`).join("")}
         </tbody></table></div>
         <p class="backtest-disclosure">Fees ${result.settings.feePct.toFixed(2)}% and slippage ${result.settings.slippagePct.toFixed(2)}% per side are user-entered estimates. The logistic model uses five lagged price/volatility features, retrains every 24 candles on past data, and is experimental—not an AI trading recommendation. ${result.modelFits} model fits · ${result.trainingRows} latest training rows.${result.missingIntervals ? ` ${result.missingIntervals} missing candle intervals were present; returns span those gaps.` : ""} No orders, fills, or live positions were created. ${reportSaved ? "Report saved locally." : "Report could not be saved to browser storage."}</p>
@@ -854,19 +859,17 @@
     container.insertAdjacentHTML("beforeend", `
       <article class="surface backtest-detail-card">
         <div class="section-title-row"><div><div class="card-kicker">ROBUSTNESS CHECK</div><h2>Expanding walk-forward · ${result.walkForward.foldCount} test folds</h2></div><span class="backtest-mode">Not a validation guarantee</span></div>
-        <div class="position-table-wrap"><table class="position-table backtest-table"><thead><tr><th>FOLD</th><th>TEST CANDLES</th><th>EMA RETURN</th><th>ML RETURN</th><th>BUY &amp; HOLD</th></tr></thead><tbody>${foldRows}</tbody></table></div>
-        <p class="backtest-disclosure">${metrics.map(([label, values]) => {
-          const stats = result.walkForward.summary[label === "EMA rule" ? "ema" : label === "ML challenger" ? "ml" : "benchmark"];
-          return `${label}: ${stats.profitableFolds}/${stats.folds} profitable folds; mean ${percent(stats.meanReturnPct)}, fold return deviation ${stats.returnStdDevPct.toFixed(2)}%.`;
+        <div class="position-table-wrap"><table class="position-table backtest-table"><thead><tr><th>FOLD</th><th>TEST CANDLES</th><th>RULE RETURN</th><th>ML RETURN</th><th>BUY &amp; HOLD</th></tr></thead><tbody>${foldRows}</tbody></table></div>
+        <p class="backtest-disclosure">${metrics.map(([label, , key]) => {
+          const stats = result.walkForward.summary[key];
+          return `${escapeHtml(label)}: ${stats.profitableFolds}/${stats.folds} profitable folds; mean ${percent(stats.meanReturnPct)}, fold return deviation ${stats.returnStdDevPct.toFixed(2)}%.`;
         }).join(" ")} Each fold starts from a separate paper balance; variation is descriptive, not statistical proof.</p>
       </article>`);
     container.querySelector(".backtest-detail-card").insertAdjacentHTML("afterend", `
       <article class="surface backtest-detail-card">
         <div class="section-title-row"><div><div class="card-kicker">SIMULATED TRADES · TEST WINDOW</div><h2>Trade list</h2></div>
-          <div class="timeframe-select trade-strategy-select" role="group" aria-label="Strategy">${metrics.map(([label], index) => {
-            const key = BACKTEST_SERIES[index].key;
-            return `<button type="button" data-trade-strategy="${key}">${label} · ${result.trades[key].length}</button>`;
-          }).join("")}</div></div>
+          <div class="timeframe-select trade-strategy-select" role="group" aria-label="Strategy">${metrics.map(([label, , key]) =>
+            `<button type="button" data-trade-strategy="${key}">${escapeHtml(label)} · ${result.trades[key].length}</button>`).join("")}</div></div>
         <div id="backtestTrades"></div>
         <p class="backtest-disclosure">Newest first. Entries and exits fill at the next candle's open; a position still open at the end is closed at the final close. P&amp;L and account return include fees and slippage on both sides, at ${result.settings.exposurePct}% exposure.</p>
       </article>`);
@@ -907,6 +910,7 @@
       exposurePct: Number(values.exposure),
       feePct: Number(values.fee),
       slippagePct: Number(values.slippage),
+      rule: String(values.rule || "ema"),
     };
     const status = $("#backtestStatus");
     const button = $("#runBacktestButton");

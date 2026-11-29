@@ -36,7 +36,7 @@ No package installation or build step is required.
 ## Backtest research
 
 - Manually fetches Coinbase candles for a selected USD spot market, range, and interval.
-- Compares a 12/26 EMA rule, an experimental logistic-regression challenger, and a buy-and-hold reference. The ML model uses lagged price/volatility features and refits using only earlier observations.
+- Compares a chosen rule strategy (EMA 12/26 crossover, RSI 14 mean reversion, Bollinger 20/2 reversion, or Donchian 20/10 breakout) against an experimental logistic-regression challenger and a buy-and-hold reference. Rules only read data up to the candle they decide on. The ML model uses lagged price/volatility features and refits using only earlier observations.
 - Reports per-strategy stats after costs: total return, max drawdown, Sharpe and Sortino, trade count, win rate, average win/loss, best/worst trade, profit factor, average holding time and time in market.
 - Charts equity and drawdown from peak for all three strategies, with hover/tap readouts, and lists every simulated trade (entry, exit, holding time, price move, P&L).
 - Shows a chronological 70/30 holdout, plus four expanding walk-forward folds and per-fold stability summaries. Each fold starts from its own balance.

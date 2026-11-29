@@ -96,6 +96,86 @@
     return average;
   }
 
+  const RULES = Object.freeze({
+    ema: "EMA 12/26 crossover",
+    rsi: "RSI 14 mean reversion",
+    bollinger: "Bollinger 20/2 reversion",
+    donchian: "Donchian 20/10 breakout",
+  });
+
+  function simpleAverage(values, index, period) {
+    let sum = 0;
+    for (let cursor = index - period + 1; cursor <= index; cursor += 1) sum += values[cursor];
+    return sum / period;
+  }
+
+  // Wilder's RSI; values before the first full window are null.
+  function relativeStrength(closes, period = 14) {
+    const rsi = Array(closes.length).fill(null);
+    let gain = 0;
+    let loss = 0;
+    for (let index = 1; index < closes.length; index += 1) {
+      const change = closes[index] - closes[index - 1];
+      if (index <= period) {
+        gain += Math.max(change, 0) / period;
+        loss += Math.max(-change, 0) / period;
+      } else {
+        gain = (gain * (period - 1) + Math.max(change, 0)) / period;
+        loss = (loss * (period - 1) + Math.max(-change, 0)) / period;
+      }
+      if (index >= period) rsi[index] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+    }
+    return rsi;
+  }
+
+  // Long/flat signals for the chosen rule. signals[index] decides the position held over
+  // the next candle and only reads data up to and including candle `index`.
+  function ruleSignals(rule, candles, startIndex) {
+    const closes = candles.map((candle) => candle.close);
+    const signals = Array(candles.length).fill(0);
+    const last = candles.length - 1;
+    if (rule === "ema") {
+      const fast = exponentialAverage(closes, 12);
+      const slow = exponentialAverage(closes, 26);
+      for (let index = startIndex; index < last; index += 1) signals[index] = Number(fast[index] > slow[index]);
+      return signals;
+    }
+
+    let holding = false;
+    if (rule === "rsi") {
+      const rsi = relativeStrength(closes, 14);
+      for (let index = startIndex; index < last; index += 1) {
+        if (rsi[index] === null) continue;
+        if (!holding && rsi[index] < 30) holding = true;
+        else if (holding && rsi[index] > 55) holding = false;
+        signals[index] = Number(holding);
+      }
+    } else if (rule === "bollinger") {
+      for (let index = Math.max(startIndex, 19); index < last; index += 1) {
+        const mean = simpleAverage(closes, index, 20);
+        let variance = 0;
+        for (let cursor = index - 19; cursor <= index; cursor += 1) variance += (closes[cursor] - mean) ** 2;
+        const lowerBand = mean - 2 * Math.sqrt(variance / 20);
+        if (!holding && closes[index] < lowerBand) holding = true;
+        else if (holding && closes[index] >= mean) holding = false;
+        signals[index] = Number(holding);
+      }
+    } else if (rule === "donchian") {
+      for (let index = Math.max(startIndex, 20); index < last; index += 1) {
+        let highest = -Infinity;
+        let lowest = Infinity;
+        for (let cursor = index - 20; cursor < index; cursor += 1) highest = Math.max(highest, candles[cursor].high);
+        for (let cursor = index - 10; cursor < index; cursor += 1) lowest = Math.min(lowest, candles[cursor].low);
+        if (!holding && closes[index] > highest) holding = true;
+        else if (holding && closes[index] < lowest) holding = false;
+        signals[index] = Number(holding);
+      }
+    } else {
+      throw new Error("Choose a supported rule strategy.");
+    }
+    return signals;
+  }
+
   function simulate(candles, signals, startIndex, settings) {
     const exposure = settings.exposurePct / 100;
     const costPerSide = (settings.feePct + settings.slippagePct) / 100;
@@ -214,6 +294,9 @@
       !Number.isFinite(settings.slippagePct) || settings.slippagePct < 0 || settings.slippagePct > 5) {
       throw new Error("Check the capital, exposure, fee, and slippage assumptions.");
     }
+    if (settings.rule !== undefined && !Object.hasOwn(RULES, settings.rule)) {
+      throw new Error("Choose a supported rule strategy.");
+    }
     candles.forEach((candle, index) => {
       const prices = [candle.open, candle.high, candle.low, candle.close];
       if (!Number.isFinite(candle.time) || prices.some((price) => !Number.isFinite(price) || price <= 0) ||
@@ -230,13 +313,8 @@
       throw new Error("Not enough pre-test history for a stable training window.");
     }
 
-    const closes = periodCandles.map((candle) => candle.close);
-    const fastAverage = exponentialAverage(closes, 12);
-    const slowAverage = exponentialAverage(closes, 26);
-    const emaSignals = Array(periodCandles.length).fill(0);
-    for (let index = splitIndex; index < periodCandles.length - 1; index += 1) {
-      emaSignals[index] = Number(fastAverage[index] > slowAverage[index]);
-    }
+    // The rule slot keeps the "ema" key so reports saved before other rules existed still load.
+    const emaSignals = ruleSignals(settings.rule || "ema", periodCandles, splitIndex);
 
     const mlSignals = Array(periodCandles.length).fill(0);
     let model = null;
@@ -352,6 +430,8 @@
     runWalkForward,
     trainMlModel,
     predictMlProbability,
+    ruleSignals,
+    rules: RULES,
     minimumCandles: MIN_CANDLES,
     minimumMlObservations: FEATURE_LOOKBACK + MIN_TRAINING_SAMPLES + 2,
   });

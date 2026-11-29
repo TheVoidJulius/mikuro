@@ -148,3 +148,32 @@ test("profit factor is null when no trade lost money", () => {
   assert.equal(result.benchmark.profitFactor, null);
   assert.equal(result.benchmark.avgLossPct, 0);
 });
+
+test("every rule strategy runs and only uses data up to its decision candle", () => {
+  const candles = makeCandles();
+  for (const rule of Object.keys(globalThis.MikuroBacktest.rules)) {
+    const result = globalThis.MikuroBacktest.run(candles, { ...settings, rule });
+    assert(Number.isFinite(result.ema.totalReturnPct), rule);
+    assert.equal(result.settings.rule, rule);
+
+    // Adding future candles must not change any earlier decision.
+    const full = globalThis.MikuroBacktest.ruleSignals(rule, candles, 100);
+    for (const cut of [150, 220, 300]) {
+      const partial = globalThis.MikuroBacktest.ruleSignals(rule, candles.slice(0, cut + 2), 100);
+      assert.deepEqual(partial.slice(100, cut + 1), full.slice(100, cut + 1), `${rule} at ${cut}`);
+    }
+  }
+});
+
+test("mean-reversion and breakout rules actually trade on a swinging series", () => {
+  const candles = makeCandles();
+  for (const rule of ["rsi", "bollinger", "donchian"]) {
+    const signals = globalThis.MikuroBacktest.ruleSignals(rule, candles, 30);
+    assert(signals.some(Boolean), `${rule} never entered`);
+    assert(!signals.slice(30, -1).every(Boolean), `${rule} never exited`);
+  }
+});
+
+test("rejects unknown rule strategies", () => {
+  assert.throws(() => globalThis.MikuroBacktest.run(makeCandles(), { ...settings, rule: "magic" }), /supported rule strategy/);
+});
