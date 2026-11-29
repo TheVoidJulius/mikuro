@@ -37,6 +37,8 @@ No package installation or build step is required.
 
 - Manually fetches Coinbase candles for a selected USD spot market, range, and interval.
 - Compares a 12/26 EMA rule, an experimental logistic-regression challenger, and a buy-and-hold reference. The ML model uses lagged price/volatility features and refits using only earlier observations.
+- Reports per-strategy stats after costs: total return, max drawdown, Sharpe and Sortino, trade count, win rate, average win/loss, best/worst trade, profit factor, average holding time and time in market.
+- Charts equity and drawdown from peak for all three strategies, with hover/tap readouts, and lists every simulated trade (entry, exit, holding time, price move, P&L).
 - Shows a chronological 70/30 holdout, plus four expanding walk-forward folds and per-fold stability summaries. Each fold starts from its own balance.
 - Includes user-editable fee and slippage assumptions. Defaults are illustrative placeholders, not current Coinbase quotes.
 - Saves the most recent 10 report summaries, assumptions, and fold metrics in this browser; reports can be downloaded as JSON. Historical reports are not sent to a server.

@@ -103,3 +103,48 @@ test("ML paper model fitting ignores observations at and after its decision poin
   const probability = globalThis.MikuroBacktest.predictMlProbability(left.model, original, 252);
   assert(probability >= 0 && probability <= 1);
 });
+
+test("trade-level stats reconcile with equity and position changes", () => {
+  const result = globalThis.MikuroBacktest.run(makeCandles(), settings);
+
+  for (const strategy of ["ema", "ml", "benchmark"]) {
+    const metrics = result[strategy];
+    const trades = result.trades[strategy];
+    // Equity only moves while a trade is open, so trade P&L must add up to the total change.
+    const tradePnl = trades.reduce((sum, trade) => sum + trade.pnl, 0);
+    assert(Math.abs(tradePnl - (metrics.finalEquity - settings.initialCapital)) < 1e-6, strategy);
+    assert.equal(metrics.trades, trades.length);
+    assert.equal(metrics.positionChanges, trades.length * 2);
+    const wins = trades.filter((trade) => trade.pnl > 0).length;
+    assert.equal(metrics.winRatePct, trades.length ? (wins / trades.length) * 100 : 0);
+    assert(metrics.timeInMarketPct >= 0 && metrics.timeInMarketPct <= 100);
+    assert(Number.isFinite(metrics.annualizedSortino));
+    for (const trade of trades) {
+      assert(trade.exitTime >= trade.entryTime);
+      assert(trade.bars >= 1);
+    }
+  }
+});
+
+test("buy-and-hold is one trade held for the whole test window", () => {
+  const result = globalThis.MikuroBacktest.run(makeCandles(), settings);
+  const [trade] = result.trades.benchmark;
+
+  assert.equal(result.trades.benchmark.length, 1);
+  assert.equal(result.benchmark.timeInMarketPct, 100);
+  assert.equal(trade.bars, result.testBars - 1);
+  assert.equal(trade.exitTime, result.testEnd);
+});
+
+test("profit factor is null when no trade lost money", () => {
+  const rising = Array.from({ length: 200 }, (_, index) => {
+    const open = 100 * 1.001 ** index;
+    const close = open * 1.001;
+    return { time: 1_700_000_000 + index * 3600, open, high: close, low: open, close };
+  });
+  const result = globalThis.MikuroBacktest.run(rising, { ...settings, granularity: 3600, feePct: 0, slippagePct: 0 });
+
+  assert.equal(result.benchmark.winRatePct, 100);
+  assert.equal(result.benchmark.profitFactor, null);
+  assert.equal(result.benchmark.avgLossPct, 0);
+});

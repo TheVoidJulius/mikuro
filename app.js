@@ -603,48 +603,151 @@
     return candles;
   }
 
+  const BACKTEST_SERIES = [
+    { key: "ema", label: "EMA rule", token: "--lime" },
+    { key: "ml", label: "ML challenger", token: "--blue" },
+    { key: "benchmark", label: "Buy & hold", token: "--green" },
+  ];
+
+  function svgElement(name, attributes) {
+    const element = document.createElementNS(SVG_NS, name);
+    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+    return element;
+  }
+
+  function drawdownSeries(curve) {
+    let peak = -Infinity;
+    return curve.map((point) => {
+      peak = Math.max(peak, point.equity);
+      return (1 - point.equity / peak) * 100;
+    });
+  }
+
+  function compactMoney(value) {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value);
+  }
+
   function renderBacktestChart(result) {
     const svg = $("#backtestEquityChart");
+    const drawdownSvg = $("#backtestDrawdownChart");
     const styles = getComputedStyle(document.documentElement);
-    const series = [
-      { key: "ema", color: styles.getPropertyValue("--lime").trim() },
-      { key: "ml", color: styles.getPropertyValue("--blue").trim() },
-      { key: "benchmark", color: styles.getPropertyValue("--green").trim() },
-    ];
-    const allValues = series.flatMap(({ key }) => result.curves[key].map((point) => point.equity));
+    const color = (token) => styles.getPropertyValue(token).trim();
+    const gridColor = color("--chart-grid");
+    const length = result.curves.ema.length;
+    const xAt = (index) => (index / Math.max(length - 1, 1)) * 760;
+
+    // Equity chart: plot area spans y 25–205 of the 220-high viewBox.
+    const allValues = BACKTEST_SERIES.flatMap(({ key }) => result.curves[key].map((point) => point.equity));
     const min = Math.min(...allValues);
     const max = Math.max(...allValues);
     const padding = Math.max((max - min) * 0.12, max * 0.001);
     const lower = min - padding;
     const upper = max + padding;
+    const yAt = (equity) => 205 - ((equity - lower) / (upper - lower)) * 180;
     svg.replaceChildren();
-
-    [35, 85, 135, 185].forEach((y) => {
-      const line = document.createElementNS(SVG_NS, "line");
-      line.setAttribute("x1", "0");
-      line.setAttribute("x2", "760");
-      line.setAttribute("y1", String(y));
-      line.setAttribute("y2", String(y));
-      line.setAttribute("stroke", styles.getPropertyValue("--chart-grid").trim());
-      line.setAttribute("stroke-dasharray", "3 5");
-      svg.append(line);
-    });
-
-    series.forEach(({ key, color }) => {
-      const values = result.curves[key];
-      const points = values.map((point, index) =>
-        `${(index / Math.max(values.length - 1, 1)) * 760},${205 - ((point.equity - lower) / (upper - lower)) * 180}`,
-      );
-      const line = document.createElementNS(SVG_NS, "polyline");
-      line.setAttribute("points", points.join(" "));
-      line.setAttribute("fill", "none");
-      line.setAttribute("stroke", color);
-      line.setAttribute("stroke-width", key === "ml" ? "2.5" : "1.8");
-      line.setAttribute("stroke-linecap", "round");
-      line.setAttribute("stroke-linejoin", "round");
+    const gridLines = [35, 85, 135, 185];
+    gridLines.forEach((y) => svg.append(svgElement("line", { x1: 0, x2: 760, y1: y, y2: y, stroke: gridColor, "stroke-dasharray": "3 5" })));
+    svg.append(svgElement("line", {
+      x1: 0, x2: 760, y1: yAt(result.settings.initialCapital), y2: yAt(result.settings.initialCapital),
+      stroke: color("--muted-2"), "stroke-width": 1, "stroke-dasharray": "1 4", "vector-effect": "non-scaling-stroke", opacity: 0.8,
+    }));
+    BACKTEST_SERIES.forEach(({ key, token }) => {
+      const points = result.curves[key].map((point, index) => `${xAt(index)},${yAt(point.equity)}`);
+      const line = svgElement("polyline", {
+        points: points.join(" "), fill: "none", stroke: color(token), "stroke-width": key === "ml" ? 2.5 : 1.8,
+        "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke",
+      });
       line.dataset.series = key;
       svg.append(line);
     });
+
+    // Drawdown chart: 0% at the top, deepest drawdown at the bottom of a 90-high viewBox.
+    const drawdowns = Object.fromEntries(BACKTEST_SERIES.map(({ key }) => [key, drawdownSeries(result.curves[key])]));
+    const deepest = Math.max(0.5, ...Object.values(drawdowns).flat()) * 1.1;
+    const ddY = (value) => 4 + (value / deepest) * 82;
+    drawdownSvg.replaceChildren();
+    drawdownSvg.append(svgElement("line", { x1: 0, x2: 760, y1: 4, y2: 4, stroke: gridColor, "vector-effect": "non-scaling-stroke" }));
+    BACKTEST_SERIES.forEach(({ key, token }) => {
+      const points = drawdowns[key].map((value, index) => `${xAt(index)},${ddY(value)}`);
+      drawdownSvg.append(svgElement("polyline", {
+        points: points.join(" "), fill: "none", stroke: color(token), "stroke-width": 1.5,
+        "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke", opacity: 0.9,
+      }));
+    });
+
+    // HTML labels, because the SVGs stretch (preserveAspectRatio="none") and would distort text.
+    $("#backtestEquityAxis").innerHTML = gridLines.map((y) =>
+      `<span style="top:${(y / 220) * 100}%">${compactMoney(lower + ((205 - y) / 180) * (upper - lower))}</span>`).join("");
+    $("#backtestDrawdownAxis").innerHTML = `<span style="top:${(4 / 90) * 100}%">0%</span><span style="top:${(86 / 90) * 100}%">-${deepest.toFixed(1)}%</span>`;
+    const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const curve = result.curves.ema;
+    $("#backtestDates").innerHTML = [0, Math.floor((length - 1) / 2), length - 1]
+      .map((index) => `<span>${dateFormat.format(new Date(curve[index].time * 1000))}</span>`).join("");
+
+    // Hover readout shared by both charts.
+    const tooltip = $("#backtestTooltip");
+    const plots = [...document.querySelectorAll(".backtest-plot")];
+    const timeFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: result.settings.granularity < 86400 ? "short" : undefined, timeZone: "UTC" });
+    const cursors = [svg, drawdownSvg].map((target) => {
+      const line = svgElement("line", { x1: 0, x2: 0, y1: 0, y2: target === svg ? 220 : 90, stroke: color("--muted"), "stroke-width": 1, "vector-effect": "non-scaling-stroke", visibility: "hidden" });
+      target.append(line);
+      return line;
+    });
+    const hide = () => {
+      tooltip.hidden = true;
+      cursors.forEach((line) => line.setAttribute("visibility", "hidden"));
+    };
+    const show = (event) => {
+      const box = event.currentTarget.querySelector("svg").getBoundingClientRect();
+      const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+      const index = Math.round(fraction * (length - 1));
+      cursors.forEach((line) => {
+        line.setAttribute("x1", xAt(index));
+        line.setAttribute("x2", xAt(index));
+        line.setAttribute("visibility", "visible");
+      });
+      tooltip.innerHTML = `<strong>${escapeHtml(timeFormat.format(new Date(curve[index].time * 1000)))} UTC</strong>${BACKTEST_SERIES.map(({ key, label }) =>
+        `<span><i class="legend-${key}"></i>${label}<b>${money(result.curves[key][index].equity)}</b><em>${drawdowns[key][index] > 0.005 ? `-${drawdowns[key][index].toFixed(2)}%` : "at peak"}</em></span>`).join("")}`;
+      tooltip.hidden = false;
+      const card = tooltip.offsetParent.getBoundingClientRect();
+      const left = event.clientX - card.left;
+      tooltip.style.left = `${Math.min(Math.max(left + 14, 8), card.width - tooltip.offsetWidth - 8)}px`;
+      tooltip.style.top = `${event.clientY - card.top + 14}px`;
+    };
+    plots.forEach((plot) => {
+      plot.onpointermove = show;
+      plot.onpointerdown = show;
+      plot.onpointerleave = hide;
+    });
+    hide();
+  }
+
+  function holdingTime(bars, granularity) {
+    const hours = (bars * granularity) / 3600;
+    return hours < 48 ? `${hours.toFixed(hours < 10 ? 1 : 0)}h` : `${(hours / 24).toFixed(1)}d`;
+  }
+
+  const TRADE_PAGE_SIZE = 20;
+
+  function renderBacktestTrades(result, strategy, showAll = false) {
+    const trades = [...result.trades[strategy]].reverse();
+    const visible = showAll ? trades : trades.slice(0, TRADE_PAGE_SIZE);
+    const percent = (value) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+    const tone = (value) => value > 0 ? "positive" : value < 0 ? "negative" : "";
+    const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: result.settings.granularity < 86400 ? "2-digit" : undefined, minute: result.settings.granularity < 86400 ? "2-digit" : undefined, hourCycle: "h23", timeZone: "UTC" });
+    const date = (time) => escapeHtml(dateFormat.format(new Date(time * 1000)));
+    document.querySelectorAll("[data-trade-strategy]").forEach((button) => {
+      const selected = button.dataset.tradeStrategy === strategy;
+      button.classList.toggle("selected", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    });
+    $("#backtestTrades").innerHTML = !trades.length
+      ? `<p class="activity-empty">This strategy stayed out of the market for the whole test window.</p>`
+      : `<div class="position-table-wrap"><table class="position-table backtest-table trade-table"><thead><tr><th>#</th><th>ENTRY (UTC)</th><th>EXIT (UTC)</th><th>HELD</th><th>ENTRY PRICE</th><th>EXIT PRICE</th><th>PRICE MOVE</th><th>P&amp;L</th><th>ACCOUNT</th></tr></thead><tbody>${visible.map((trade, index) => `
+          <tr><td>${trades.length - index}</td><td>${date(trade.entryTime)}</td><td>${date(trade.exitTime)}</td><td>${holdingTime(trade.bars, result.settings.granularity)}</td><td>${money(trade.entryPrice)}</td><td>${money(trade.exitPrice)}</td><td class="${tone(trade.priceChangePct)}">${percent(trade.priceChangePct)}</td><td class="${tone(trade.pnl)}">${trade.pnl >= 0 ? "+" : "-"}${money(Math.abs(trade.pnl))}</td><td class="${tone(trade.returnPct)}">${percent(trade.returnPct)}</td></tr>`).join("")}
+        </tbody></table></div>
+        ${trades.length > TRADE_PAGE_SIZE ? `<button class="button button-small button-quiet trade-toggle" type="button" data-trade-toggle="${showAll ? "less" : "all"}">${showAll ? `Show latest ${TRADE_PAGE_SIZE}` : `Show all ${trades.length} trades`}</button>` : ""}`;
+    $("#backtestTrades").dataset.strategy = strategy;
   }
 
   function saveBacktestReport(product, result) {
@@ -732,13 +835,17 @@
       </div>
       <article class="surface backtest-chart-card">
         <div class="section-title-row"><div><div class="card-kicker">HYPOTHETICAL EQUITY</div><h2>Strategy comparison</h2></div><span class="table-muted">${result.candles} candles loaded</span></div>
-        <svg id="backtestEquityChart" class="backtest-chart" viewBox="0 0 760 220" preserveAspectRatio="none" role="img" aria-label="Out-of-sample equity curves for EMA rule, logistic regression, and buy-and-hold"></svg>
-        <div class="backtest-legend"><span><i class="legend-ema"></i>EMA rule</span><span><i class="legend-ml"></i>ML challenger</span><span><i class="legend-benchmark"></i>Buy &amp; hold</span></div>
+        <div class="backtest-plot"><svg id="backtestEquityChart" class="backtest-chart" viewBox="0 0 760 220" preserveAspectRatio="none" role="img" aria-label="Out-of-sample equity curves for EMA rule, logistic regression, and buy-and-hold"></svg><div class="backtest-axis" id="backtestEquityAxis" aria-hidden="true"></div></div>
+        <div class="backtest-subchart-label">Drawdown from peak</div>
+        <div class="backtest-plot backtest-plot-drawdown"><svg id="backtestDrawdownChart" class="backtest-drawdown-chart" viewBox="0 0 760 90" preserveAspectRatio="none" role="img" aria-label="Drawdown from each strategy's running peak"></svg><div class="backtest-axis" id="backtestDrawdownAxis" aria-hidden="true"></div></div>
+        <div class="backtest-dates" id="backtestDates" aria-hidden="true"></div>
+        <div class="backtest-tooltip" id="backtestTooltip" role="status" hidden></div>
+        <div class="backtest-legend"><span><i class="legend-ema"></i>EMA rule</span><span><i class="legend-ml"></i>ML challenger</span><span><i class="legend-benchmark"></i>Buy &amp; hold</span><span class="table-muted">Dotted line: starting capital · hover or tap for values</span></div>
       </article>
       <article class="surface backtest-detail-card">
         <div class="section-title-row"><div><div class="card-kicker">TEST METRICS</div><h2>Costs included · ${result.settings.exposurePct}% max exposure</h2></div></div>
-        <div class="position-table-wrap"><table class="position-table backtest-table"><thead><tr><th>STRATEGY</th><th>TOTAL RETURN</th><th>MAX DRAWDOWN</th><th>ANNUALIZED SHARPE</th><th>POSITION CHANGES</th></tr></thead><tbody>
-          ${metrics.map(([label, values]) => `<tr><td>${label}</td><td class="${tone(values.totalReturnPct)}">${percent(values.totalReturnPct)}</td><td>-${values.maxDrawdownPct.toFixed(2)}%</td><td>${values.annualizedSharpe.toFixed(2)}</td><td>${values.positionChanges}</td></tr>`).join("")}
+        <div class="position-table-wrap"><table class="position-table backtest-table stats-table"><thead><tr><th>METRIC</th>${metrics.map(([label]) => `<th>${label.toUpperCase()}</th>`).join("")}</tr></thead><tbody>
+          ${statRows(result).map(([label, hint, cell]) => `<tr><td><strong>${label}</strong><small>${hint}</small></td>${metrics.map(([, values]) => cell(values)).join("")}</tr>`).join("")}
         </tbody></table></div>
         <p class="backtest-disclosure">Fees ${result.settings.feePct.toFixed(2)}% and slippage ${result.settings.slippagePct.toFixed(2)}% per side are user-entered estimates. The logistic model uses five lagged price/volatility features, retrains every 24 candles on past data, and is experimental—not an AI trading recommendation. ${result.modelFits} model fits · ${result.trainingRows} latest training rows.${result.missingIntervals ? ` ${result.missingIntervals} missing candle intervals were present; returns span those gaps.` : ""} No orders, fills, or live positions were created. ${reportSaved ? "Report saved locally." : "Report could not be saved to browser storage."}</p>
       </article>`;
@@ -753,8 +860,40 @@
           return `${label}: ${stats.profitableFolds}/${stats.folds} profitable folds; mean ${percent(stats.meanReturnPct)}, fold return deviation ${stats.returnStdDevPct.toFixed(2)}%.`;
         }).join(" ")} Each fold starts from a separate paper balance; variation is descriptive, not statistical proof.</p>
       </article>`);
+    container.querySelector(".backtest-detail-card").insertAdjacentHTML("afterend", `
+      <article class="surface backtest-detail-card">
+        <div class="section-title-row"><div><div class="card-kicker">SIMULATED TRADES · TEST WINDOW</div><h2>Trade list</h2></div>
+          <div class="timeframe-select trade-strategy-select" role="group" aria-label="Strategy">${metrics.map(([label], index) => {
+            const key = BACKTEST_SERIES[index].key;
+            return `<button type="button" data-trade-strategy="${key}">${label} · ${result.trades[key].length}</button>`;
+          }).join("")}</div></div>
+        <div id="backtestTrades"></div>
+        <p class="backtest-disclosure">Newest first. Entries and exits fill at the next candle's open; a position still open at the end is closed at the final close. P&amp;L and account return include fees and slippage on both sides, at ${result.settings.exposurePct}% exposure.</p>
+      </article>`);
     container.hidden = false;
     renderBacktestChart(result);
+    renderBacktestTrades(result, "ema");
+  }
+
+  function statRows(result) {
+    const percent = (value) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
+    const tone = (value) => value > 0 ? "positive" : value < 0 ? "negative" : "";
+    // Reports saved before trade stats existed lack these fields; show a dash instead of "NaN".
+    const has = (value) => Number.isFinite(value);
+    const cell = (values, key, format, className = "") => `<td class="${className}">${has(values[key]) ? format(values[key]) : "—"}</td>`;
+    return [
+      ["Total return", "after costs", (v) => cell(v, "totalReturnPct", percent, tone(v.totalReturnPct))],
+      ["Max drawdown", "worst fall from a peak", (v) => cell(v, "maxDrawdownPct", (x) => `-${x.toFixed(2)}%`)],
+      ["Sharpe", "annualized, per candle", (v) => cell(v, "annualizedSharpe", (x) => x.toFixed(2))],
+      ["Sortino", "Sharpe, downside only", (v) => cell(v, "annualizedSortino", (x) => x.toFixed(2))],
+      ["Trades", "round trips", (v) => cell(v, "trades", (x) => String(x))],
+      ["Win rate", "trades with profit", (v) => cell(v, "winRatePct", (x) => v.trades ? `${x.toFixed(0)}%` : "—")],
+      ["Avg win / loss", "account return per trade", (v) => `<td>${v.trades ? `${v.winRatePct > 0 ? `<span class="positive">${percent(v.avgWinPct)}</span>` : "—"} / ${v.winRatePct < 100 ? `<span class="${tone(v.avgLossPct)}">${percent(v.avgLossPct)}</span>` : "—"}` : "—"}</td>`],
+      ["Best / worst trade", "account return", (v) => `<td>${v.trades ? `<span class="${tone(v.bestTradePct)}">${percent(v.bestTradePct)}</span> / <span class="${tone(v.worstTradePct)}">${percent(v.worstTradePct)}</span>` : "—"}</td>`],
+      ["Profit factor", "gross profit ÷ gross loss", (v) => `<td>${!v.trades ? "—" : v.profitFactor === null ? "no losses" : v.profitFactor.toFixed(2)}</td>`],
+      ["Avg holding", "per trade", (v) => cell(v, "avgBarsHeld", (x) => v.trades ? holdingTime(x, result.settings.granularity) : "—")],
+      ["Time in market", "share of test candles", (v) => cell(v, "timeInMarketPct", (x) => `${x.toFixed(0)}%`)],
+    ];
   }
 
   async function runHistoricalBacktest(form) {
@@ -1364,6 +1503,16 @@
     }
     if (event.target.closest("#paperEngineKill")) {
       emergencyStopPaperEngine();
+      return;
+    }
+    const tradeStrategy = event.target.closest("[data-trade-strategy]");
+    if (tradeStrategy && lastBacktestResult) {
+      renderBacktestTrades(lastBacktestResult, tradeStrategy.dataset.tradeStrategy);
+      return;
+    }
+    const tradeToggle = event.target.closest("[data-trade-toggle]");
+    if (tradeToggle && lastBacktestResult) {
+      renderBacktestTrades(lastBacktestResult, $("#backtestTrades").dataset.strategy, tradeToggle.dataset.tradeToggle === "all");
       return;
     }
     const exportReport = event.target.closest("[data-export-backtest]");

@@ -605,7 +605,30 @@ body {
 .legend-ml { background: var(--blue); }
 .legend-benchmark { background: var(--green); }
 .backtest-table { min-width: 700px; }
+.backtest-chart-card { position: relative; }
+.backtest-plot { position: relative; margin-left: 58px; touch-action: pan-y; cursor: crosshair; }
+.backtest-plot .backtest-chart { margin-top: 10px; }
+.backtest-axis { position: absolute; top: 0; bottom: 0; left: -58px; width: 52px; pointer-events: none; }
+.backtest-plot .backtest-chart + .backtest-axis { top: 10px; }
+.backtest-axis span { position: absolute; right: 0; transform: translateY(-50%); color: var(--muted-2); font: 8px var(--mono); white-space: nowrap; }
+.backtest-subchart-label { margin: 6px 0 4px 58px; color: var(--muted-2); font: 8px var(--mono); letter-spacing: .6px; text-transform: uppercase; }
+.backtest-drawdown-chart { display: block; width: 100%; height: 78px; overflow: visible; }
+.backtest-dates { display: flex; justify-content: space-between; margin: 6px 0 12px 58px; color: var(--muted-2); font: 8px var(--mono); }
+.backtest-tooltip { position: absolute; z-index: 5; display: grid; gap: 5px; min-width: 210px; padding: 10px 11px; border: 1px solid var(--border-light); border-radius: 8px; background: var(--surface-raised); box-shadow: var(--glass-shadow); pointer-events: none; font-size: 10px; }
+.backtest-tooltip[hidden] { display: none; }
+.backtest-tooltip strong { color: var(--text); font: 600 9px var(--mono); }
+.backtest-tooltip span { display: grid; grid-template-columns: 8px 1fr auto auto; align-items: center; gap: 7px; color: var(--muted); }
+.backtest-tooltip i { width: 7px; height: 7px; border-radius: 50%; }
+.backtest-tooltip b { color: var(--text); font: 500 10px var(--mono); }
+.backtest-tooltip em { min-width: 48px; color: var(--muted-2); font: normal 9px var(--mono); text-align: right; }
+.stats-table { min-width: 520px; }
+.stats-table th:not(:first-child), .stats-table td:not(:first-child) { text-align: right; }
+.trade-table { min-width: 760px; }
+.trade-strategy-select button { min-width: 0; padding: 5px 8px; }
+.trade-toggle { margin-top: 10px; }
 .backtest-table td:first-child { font-family: var(--font); font-weight: 600; }
+.backtest-table td.positive { color: var(--green); }
+.backtest-table td.negative { color: var(--red); }
 
 .stat-card-lime { border-color: color-mix(in srgb, var(--card-rose) 32%, var(--border)); background: linear-gradient(145deg, color-mix(in srgb, var(--card-rose) 13%, transparent), var(--surface) 72%); }
 .stat-card-lilac { border-color: color-mix(in srgb, var(--card-violet) 32%, var(--border)); background: linear-gradient(145deg, color-mix(in srgb, var(--card-violet) 13%, transparent), var(--surface) 72%); }
@@ -656,6 +679,15 @@ body {
   .backtest-form-actions .button { width: 100%; }
   .backtest-metrics { grid-template-columns: 1fr; }
   .backtest-chart { height: 190px; }
+  .backtest-plot, .backtest-subchart-label, .backtest-dates { margin-left: 44px; }
+  .backtest-axis { left: -44px; width: 40px; }
+  .backtest-drawdown-chart { height: 62px; }
+  .backtest-detail-card .section-title-row { flex-wrap: wrap; gap: 10px; }
+  .trade-strategy-select { flex-wrap: wrap; }
+  .stats-table { min-width: 0; }
+  .stats-table th, .stats-table td { padding: 9px 5px; white-space: normal; }
+  .stats-table th:first-child, .stats-table td:first-child { padding-left: 0; }
+  .stats-table td:first-child small { display: none; }
   .paper-engine-actions { align-items: stretch; flex-direction: column; }
   .paper-engine-actions > div { justify-content: flex-start; }
   .paper-engine-actions .button { flex: 1 1 120px; }

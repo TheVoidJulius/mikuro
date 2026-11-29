@@ -104,8 +104,27 @@
     let transitions = 0;
     let peak = equity;
     let maxDrawdown = 0;
+    let barsInMarket = 0;
+    let openTrade = null;
+    const trades = [];
     const periodReturns = [];
     const curve = [{ time: candles[startIndex].time, equity }];
+
+    // A trade's P&L is measured on account equity from just before the entry cost
+    // to just after the exit cost, so both sides of fees and slippage are included.
+    const closeTrade = (time, price, exitEquity) => {
+      trades.push({
+        entryTime: openTrade.time,
+        entryPrice: openTrade.price,
+        exitTime: time,
+        exitPrice: price,
+        bars: openTrade.bars,
+        priceChangePct: (price / openTrade.price - 1) * 100,
+        pnl: exitEquity - openTrade.equity,
+        returnPct: (exitEquity / openTrade.equity - 1) * 100,
+      });
+      openTrade = null;
+    };
 
     for (let index = startIndex; index < candles.length - 1; index += 1) {
       const previousEquity = equity;
@@ -115,11 +134,17 @@
 
       const target = signals[index] ? 1 : 0;
       if (target !== position) {
+        if (target) openTrade = { time: next.time, price: next.open, equity, bars: 0 };
         equity *= 1 - Math.abs(target - position) * exposure * costPerSide;
+        if (!target) closeTrade(next.time, next.open, equity);
         transitions += 1;
       }
       position = target;
       equity *= 1 + position * exposure * (next.close / next.open - 1);
+      if (position) {
+        barsInMarket += 1;
+        openTrade.bars += 1;
+      }
 
       periodReturns.push(equity / previousEquity - 1);
       peak = Math.max(peak, equity);
@@ -129,7 +154,9 @@
 
     if (position) {
       const previousEquity = equity;
+      const last = candles[candles.length - 1];
       equity *= 1 - exposure * costPerSide;
+      closeTrade(last.time, last.close, equity);
       transitions += 1;
       periodReturns.push(equity / previousEquity - 1);
       curve[curve.length - 1].equity = equity;
@@ -137,18 +164,39 @@
       maxDrawdown = Math.max(maxDrawdown, 1 - equity / peak);
     }
 
-    const mean = periodReturns.reduce((sum, value) => sum + value, 0) / Math.max(periodReturns.length, 1);
-    const variance = periodReturns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(periodReturns.length, 1);
+    const count = Math.max(periodReturns.length, 1);
+    const mean = periodReturns.reduce((sum, value) => sum + value, 0) / count;
+    const variance = periodReturns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / count;
     const deviation = Math.sqrt(variance);
+    const downsideDeviation = Math.sqrt(periodReturns.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / count);
     const periodsPerYear = (365 * 24 * 60 * 60) / settings.granularity;
+
+    const wins = trades.filter((trade) => trade.pnl > 0);
+    const losses = trades.filter((trade) => trade.pnl <= 0);
+    const grossProfit = wins.reduce((sum, trade) => sum + trade.pnl, 0);
+    const grossLoss = -losses.reduce((sum, trade) => sum + trade.pnl, 0);
+    const average = (list, key) => list.length ? list.reduce((sum, trade) => sum + trade[key], 0) / list.length : 0;
+    const testBars = candles.length - 1 - startIndex;
     return {
       curve,
+      trades,
       metrics: {
         finalEquity: equity,
         totalReturnPct: (equity / settings.initialCapital - 1) * 100,
         maxDrawdownPct: maxDrawdown * 100,
         annualizedSharpe: deviation ? (mean / deviation) * Math.sqrt(periodsPerYear) : 0,
+        annualizedSortino: downsideDeviation ? (mean / downsideDeviation) * Math.sqrt(periodsPerYear) : 0,
         positionChanges: transitions,
+        trades: trades.length,
+        winRatePct: trades.length ? (wins.length / trades.length) * 100 : 0,
+        avgWinPct: average(wins, "returnPct"),
+        avgLossPct: average(losses, "returnPct"),
+        bestTradePct: trades.length ? Math.max(...trades.map((trade) => trade.returnPct)) : 0,
+        worstTradePct: trades.length ? Math.min(...trades.map((trade) => trade.returnPct)) : 0,
+        // null when there were no losing trades, so the UI can show "no losses" instead of Infinity.
+        profitFactor: grossLoss > 0 ? grossProfit / grossLoss : null,
+        avgBarsHeld: average(trades, "bars"),
+        timeInMarketPct: testBars > 0 ? (barsInMarket / testBars) * 100 : 0,
       },
     };
   }
@@ -231,6 +279,7 @@
       ml: ml.metrics,
       benchmark: benchmark.metrics,
       curves: { ema: ema.curve, ml: ml.curve, benchmark: benchmark.curve },
+      trades: { ema: ema.trades, ml: ml.trades, benchmark: benchmark.trades },
     };
   }
 
