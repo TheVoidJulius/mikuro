@@ -150,6 +150,7 @@
   let feedError = "";
   let connectRequestId = 0;
   let lastBacktestResult = null;
+  let priceAlerts = [];
   const paperEngineNeedsRearm = Boolean(state.paperEngine && state.paperEngine.enabled);
   if (state.paperEngine) {
     state.paperEngine.enabled = false;
@@ -415,6 +416,90 @@
     renderMarkets();
     updateFeedUi();
     renderChartLabels();
+    renderAlerts();
+  }
+
+  const ALERTS_KEY = "mikuro-price-alerts-v1";
+
+  function readAlerts() {
+    try {
+      const list = JSON.parse(getStored(ALERTS_KEY) || "[]");
+      return Array.isArray(list) ? list.filter(MikuroAlerts.isValid).slice(0, MikuroAlerts.maxAlerts) : [];
+    } catch (error) {
+      console.error("Saved price alerts could not be read.", error);
+      return [];
+    }
+  }
+
+  function saveAlerts() {
+    setStored(ALERTS_KEY, JSON.stringify(priceAlerts));
+  }
+
+  function alertSymbol(productId) {
+    return productId.replace("-", " / ");
+  }
+
+  function renderAlerts() {
+    const list = $("#alertsList");
+    if (!list) return;
+    const notifyButton = $("#alertsNotifyButton");
+    notifyButton.hidden = !("Notification" in window) || Notification.permission !== "default" || !priceAlerts.some((alert) => !alert.triggeredAt);
+    const timeFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+    list.innerHTML = priceAlerts.length ? priceAlerts.map((alert) => {
+      const live = liveAssets.find((asset) => asset.productId === alert.productId);
+      const now = liveModeRequested && Number.isFinite(live?.price) ? ` · now ${money(live.price)}` : "";
+      const detail = alert.triggeredAt
+        ? `Hit ${money(alert.triggeredPrice)} on ${timeFormat.format(new Date(alert.triggeredAt))}`
+        : `Waiting${now}`;
+      return `<div class="alert-row"><div><strong>${escapeHtml(alertSymbol(alert.productId))} ${alert.direction === "above" ? "≥" : "≤"} ${money(alert.price)}</strong><small>${escapeHtml(detail)}</small></div><span class="alert-status ${alert.triggeredAt ? "is-fired" : ""}">${alert.triggeredAt ? "FIRED" : "ACTIVE"}</span><button class="button button-small button-quiet" type="button" data-delete-alert="${escapeHtml(alert.id)}" aria-label="Delete alert for ${escapeHtml(alertSymbol(alert.productId))}">Remove</button></div>`;
+    }).join("") : "";
+    $("#alertsNote").textContent = liveModeRequested
+      ? "Checking the Coinbase public feed every 30 seconds while this page is open. Each alert fires once; it does not place orders."
+      : "Alerts check the Coinbase public feed every 30 seconds while this page is open, and each one fires once. Connect the feed to start checking.";
+  }
+
+  function addPriceAlert(form) {
+    if (!form.reportValidity()) return;
+    try {
+      if (priceAlerts.length >= MikuroAlerts.maxAlerts) throw new Error(`Remove an alert first; up to ${MikuroAlerts.maxAlerts} are kept.`);
+      const values = Object.fromEntries(new FormData(form));
+      const alert = MikuroAlerts.create(String(values.product), String(values.direction), Number(values.price));
+      const live = liveAssets.find((asset) => asset.productId === alert.productId);
+      if (liveModeRequested && Number.isFinite(live?.price) && MikuroAlerts.crossed(alert, live.price)) {
+        throw new Error(`${alertSymbol(alert.productId)} is already ${alert.direction === "above" ? "at or above" : "at or below"} that price (${money(live.price)}).`);
+      }
+      priceAlerts.unshift(alert);
+      saveAlerts();
+      form.elements.namedItem("price").value = "";
+      renderAlerts();
+      showToast(`Alert added: ${alertSymbol(alert.productId)} ${alert.direction} ${money(alert.price)}.`);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  function checkPriceAlerts() {
+    const quotes = Object.fromEntries(liveAssets.filter((asset) => Number.isFinite(asset.price)).map((asset) => [asset.productId, asset.price]));
+    const { alerts, fired } = MikuroAlerts.evaluate(priceAlerts, quotes);
+    if (!fired.length) {
+      renderAlerts();
+      return;
+    }
+    priceAlerts = alerts;
+    saveAlerts();
+    renderAlerts();
+    fired.forEach((alert) => {
+      const message = `${alertSymbol(alert.productId)} is ${alert.direction === "above" ? "at or above" : "at or below"} ${money(alert.price)} — last trade ${money(alert.triggeredPrice)}.`;
+      showToast(message);
+      addActivity("◎", "Price alert fired", message);
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("Mikuro price alert", { body: message, icon: "/icons/icon-192.png", tag: alert.id });
+        } catch (error) {
+          console.warn("System notification could not be shown.", error);
+        }
+      }
+    });
   }
 
   async function fetchCoinbaseJson(path) {
@@ -510,6 +595,7 @@
     renderMarketViews();
     updateChartAsset(currentAsset, false);
     advancePaperEngine();
+    checkPriceAlerts();
     return updated;
   }
 
@@ -1597,6 +1683,22 @@
     event.preventDefault();
     void runHistoricalBacktest(event.currentTarget);
   });
+  $("#alertsForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    addPriceAlert(event.currentTarget);
+  });
+  $("#alertsList").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-delete-alert]");
+    if (!button) return;
+    priceAlerts = priceAlerts.filter((alert) => alert.id !== button.dataset.deleteAlert);
+    saveAlerts();
+    renderAlerts();
+  });
+  $("#alertsNotifyButton").addEventListener("click", async () => {
+    const permission = await Notification.requestPermission();
+    showToast(permission === "granted" ? "Notifications on. Alerts will also appear as system notifications." : "Notifications stay off; alerts will still show in the app.", permission !== "granted");
+    renderAlerts();
+  });
   $("#modalClose").addEventListener("click", closeModal);
   $("#modalBackdrop").addEventListener("click", (event) => {
     if (event.target === $("#modalBackdrop")) closeModal();
@@ -1674,6 +1776,8 @@
     renderPaperEngine();
   }
   renderChart();
+  priceAlerts = readAlerts();
+  renderAlerts();
 
   // Installable app + offline shell. Registration failure is harmless; the page works without it.
   if ("serviceWorker" in navigator) {

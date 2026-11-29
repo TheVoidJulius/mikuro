@@ -627,6 +627,18 @@ body {
 .trade-strategy-select button { min-width: 0; padding: 5px 8px; }
 .trade-toggle { margin-top: 10px; }
 .trade-csv { margin-top: 12px; }
+.alerts-card { margin-top: 13px; padding: 16px; }
+.alerts-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 12px; margin-top: 14px; }
+.alerts-form .form-field label { color: var(--muted); font-size: 10px; }
+.alerts-form .button { min-height: 38px; }
+.alert-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 11px; }
+.alert-row:first-child { margin-top: 12px; border-top: 1px solid var(--border); }
+.alert-row strong { font: 600 11px var(--mono); }
+.alert-row small { color: var(--muted); font-size: 9px; }
+.alert-row > div { display: grid; gap: 3px; flex: 1; }
+.alert-status { padding: 3px 7px; border-radius: 5px; background: var(--surface-2); color: var(--muted); font: 8px var(--mono); letter-spacing: .5px; white-space: nowrap; }
+.alert-status.is-fired { background: rgba(112, 208, 154, .14); color: var(--green); }
+.alert-row .button { padding: 0 9px; }
 .trade-toggle + .trade-csv, .trade-toggle { margin-right: 6px; }
 .backtest-table td:first-child { font-family: var(--font); font-weight: 600; }
 .backtest-table td.positive { color: var(--green); }
@@ -686,6 +698,8 @@ body {
   .backtest-drawdown-chart { height: 62px; }
   .backtest-detail-card .section-title-row { flex-wrap: wrap; gap: 10px; }
   .trade-strategy-select { flex-wrap: wrap; }
+  .alerts-form { grid-template-columns: 1fr 1fr; }
+  .alerts-form .button { grid-column: 1 / -1; }
   .stats-table { min-width: 0; }
   .stats-table th, .stats-table td { padding: 9px 5px; white-space: normal; }
   .stats-table th:first-child, .stats-table td:first-child { padding-left: 0; }

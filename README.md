@@ -45,6 +45,12 @@ No package installation or build step is required.
 - Saves the most recent 10 report summaries, assumptions, and fold metrics in this browser; reports can be downloaded as JSON. Historical reports are not sent to a server.
 - These are exploratory checks, not a production research pipeline or proof of a persistent edge. The simplified model omits market impact, queue position, partial fills, taxes, funding, data revisions, and other real-world effects. Missing candle intervals are reported but returns span those gaps.
 
+## Price alerts
+
+- On the Markets page, set alerts such as "BTC / USD at or above $70,000" for any of the five Coinbase USD markets.
+- Alerts are checked against the public feed every 30 seconds while the page is open, fire once, and show as an in-app toast, an Activity entry and, if you allow it, a system notification.
+- Alerts are saved in this browser only and never place orders.
+
 ## Automated paper engine
 
 - Explicitly opt in by connecting the public feed, choosing a market/risk limits, and starting the engine from Portfolio.
