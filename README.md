@@ -1,0 +1,57 @@
+# Mikuro — trading research workspace
+
+Mikuro is a static, browser-based trading research prototype. It includes a historical strategy comparison tool and an optional automated **paper-only** simulator. It has no brokerage account integration, server-side worker, or real order execution.
+
+## Run locally
+
+From the project folder:
+
+```powershell
+python -m http.server 4173 --bind 127.0.0.1
+```
+
+Open [http://localhost:4173](http://localhost:4173).
+
+Run the unit tests with Node.js:
+
+```powershell
+node --test backtest.test.js paper-engine.test.js
+```
+
+No package installation or build step is required.
+
+## Market data and privacy
+
+- The app starts with clearly labeled fictional sample figures. No market request is made until you explicitly connect the read-only Coinbase public feed or run a backtest.
+- Coinbase requests originate from your browser; Coinbase can see your IP address. Product availability and regional/account eligibility have not been verified.
+- The feed polls public USD spot tickers every 30 seconds. Last-trade snapshots are not executable quotes and are not suitable for low-latency trading.
+- The app requests no API keys, cookies, account endpoints, or order endpoints. Do not enter credentials or secrets into the app.
+
+## Backtest research
+
+- Manually fetches Coinbase candles for a selected USD spot market, range, and interval.
+- Compares a 12/26 EMA rule, an experimental logistic-regression challenger, and a buy-and-hold reference. The ML model uses lagged price/volatility features and refits using only earlier observations.
+- Shows a chronological 70/30 holdout, plus four expanding walk-forward folds and per-fold stability summaries. Each fold starts from its own balance.
+- Includes user-editable fee and slippage assumptions. Defaults are illustrative placeholders, not current Coinbase quotes.
+- Saves the most recent 10 report summaries, assumptions, and fold metrics in this browser; reports can be downloaded as JSON. Historical reports are not sent to a server.
+- These are exploratory checks, not a production research pipeline or proof of a persistent edge. The simplified model omits market impact, queue position, partial fills, taxes, funding, data revisions, and other real-world effects. Missing candle intervals are reported but returns span those gaps.
+
+## Automated paper engine
+
+- Explicitly opt in by connecting the public feed, choosing a market/risk limits, and starting the engine from Portfolio.
+- Choose either a long-only 12/26 EMA rule or an experimental logistic-regression challenger against distinct Coinbase ticker timestamps. EMA waits for 26 snapshots; ML waits for 62 and retrains every 24 snapshots using only prior observations. Because snapshots are polled every 30 seconds and ticker timestamps can repeat, warm-up can take longer than 13 or 31 minutes, respectively.
+- Simulates fills locally with configured fee and slippage. Exposure is capped at 25%; maximum spread, stale quote, daily loss, and peak drawdown guards block or stop simulated trading.
+- Reports the EMA separation or raw, uncalibrated ML score and a rolling volatility-ratio drift warning. Neither score is a reliable probability/confidence estimate; drift is a descriptive heuristic, not a validated regime detector.
+- Pause retains any simulated position. Emergency stop halts the account and flattens only when a sufficiently fresh public quote is available; otherwise the position is retained and visibly flagged.
+- The account and recent simulated fills are persisted in local browser storage. Reloading always disarms the engine; it must be explicitly re-armed. It only runs while the page is open, can be interrupted by browser/device failure, and is not an authoritative audit ledger.
+- This simulator is not connected to a broker. It does not create real orders, fills, holdings, or investment recommendations.
+
+## Vercel deployment
+
+The project is static HTML/CSS/JavaScript with no build command or server functions. Import the dedicated GitHub repository into Vercel and use the default static deployment settings. The Vercel site is publicly reachable; do not treat browser local storage as private or secure. No trading secrets are used or should be configured for this project.
+
+`vercel.json` sets security headers and a restrictive Content Security Policy for the static app and its read-only Coinbase requests.
+
+## Live-trading design boundary
+
+Live trading is **not implemented or enabled**. A future live system would require a separately agreed broker and jurisdiction, verified account/terms, a server-side service rather than browser-held credentials, and a documented operational safety review. At minimum, its design must cover secret isolation/rotation, least-privilege keys with withdrawals disabled, testnet validation, order idempotency, quote-age and price-band limits, rate limits, pre-trade exposure/loss caps, explicit approval/kill-switch semantics, broker position/order reconciliation, immutable audit logs, monitoring, recovery, and a tested incident runbook. Vercel hosting alone does not provide a continuously running trading worker or guarantee execution/reconciliation. No real orders should be enabled by this project.

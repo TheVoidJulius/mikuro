@@ -1,0 +1,309 @@
+"use strict";
+
+(() => {
+  const FEATURE_LOOKBACK = 20;
+  const MIN_CANDLES = 90;
+  const MIN_TRAINING_SAMPLES = 40;
+  const RETRAIN_INTERVAL = 24;
+  const EXPOSURE_THRESHOLD = 0.53;
+  const MODEL_ITERATIONS = 120;
+
+  function featureAt(candles, index) {
+    if (index < FEATURE_LOOKBACK) return null;
+    const close = candles[index].close;
+    const returns = [];
+    let closeSum = 0;
+    for (let cursor = index - FEATURE_LOOKBACK + 1; cursor <= index; cursor += 1) {
+      closeSum += candles[cursor].close;
+      returns.push(candles[cursor].close / candles[cursor - 1].close - 1);
+    }
+    const meanReturn = returns.reduce((sum, value) => sum + value, 0) / returns.length;
+    const variance = returns.reduce((sum, value) => sum + (value - meanReturn) ** 2, 0) / returns.length;
+    return [
+      close / candles[index - 1].close - 1,
+      close / candles[index - 3].close - 1,
+      close / candles[index - 10].close - 1,
+      close / (closeSum / FEATURE_LOOKBACK) - 1,
+      Math.sqrt(variance),
+    ];
+  }
+
+  function sigmoid(value) {
+    const bounded = Math.max(-30, Math.min(30, value));
+    return 1 / (1 + Math.exp(-bounded));
+  }
+
+  function fitModel(samples) {
+    if (samples.length < MIN_TRAINING_SAMPLES) {
+      throw new Error("Not enough historical samples to fit the ML challenger.");
+    }
+    const featureCount = samples[0].features.length;
+    const means = Array(featureCount).fill(0);
+    const scales = Array(featureCount).fill(0);
+    samples.forEach(({ features }) => features.forEach((value, index) => { means[index] += value; }));
+    means.forEach((value, index) => { means[index] = value / samples.length; });
+    samples.forEach(({ features }) => features.forEach((value, index) => { scales[index] += (value - means[index]) ** 2; }));
+    scales.forEach((value, index) => { scales[index] = Math.sqrt(value / samples.length) || 1; });
+
+    const weights = Array(featureCount + 1).fill(0);
+    const learningRate = 0.12;
+    const regularization = 0.015;
+    for (let iteration = 0; iteration < MODEL_ITERATIONS; iteration += 1) {
+      const gradient = Array(featureCount + 1).fill(0);
+      samples.forEach(({ features, label }) => {
+        let score = weights[0];
+        features.forEach((value, index) => {
+          score += weights[index + 1] * ((value - means[index]) / scales[index]);
+        });
+        const error = sigmoid(score) - label;
+        gradient[0] += error;
+        features.forEach((value, index) => {
+          gradient[index + 1] += error * ((value - means[index]) / scales[index]);
+        });
+      });
+      weights.forEach((weight, index) => {
+        const penalty = index === 0 ? 0 : regularization * weight;
+        weights[index] = weight - learningRate * (gradient[index] / samples.length + penalty);
+      });
+    }
+    return { means, scales, weights };
+  }
+
+  function predictProbability(model, features) {
+    let score = model.weights[0];
+    features.forEach((value, index) => {
+      score += model.weights[index + 1] * ((value - model.means[index]) / model.scales[index]);
+    });
+    return sigmoid(score);
+  }
+
+  function trainingSamples(candles, decisionIndex) {
+    const samples = [];
+    for (let index = FEATURE_LOOKBACK; index < decisionIndex - 1; index += 1) {
+      const features = featureAt(candles, index);
+      if (features) samples.push({ features, label: Number(candles[index + 1].close > candles[index].close) });
+    }
+    return samples;
+  }
+
+  function exponentialAverage(values, period) {
+    const average = Array(values.length);
+    const multiplier = 2 / (period + 1);
+    average[0] = values[0];
+    for (let index = 1; index < values.length; index += 1) {
+      average[index] = (values[index] - average[index - 1]) * multiplier + average[index - 1];
+    }
+    return average;
+  }
+
+  function simulate(candles, signals, startIndex, settings) {
+    const exposure = settings.exposurePct / 100;
+    const costPerSide = (settings.feePct + settings.slippagePct) / 100;
+    let equity = settings.initialCapital;
+    let position = 0;
+    let transitions = 0;
+    let peak = equity;
+    let maxDrawdown = 0;
+    const periodReturns = [];
+    const curve = [{ time: candles[startIndex].time, equity }];
+
+    for (let index = startIndex; index < candles.length - 1; index += 1) {
+      const previousEquity = equity;
+      const previousClose = candles[index].close;
+      const next = candles[index + 1];
+      equity *= 1 + position * exposure * (next.open / previousClose - 1);
+
+      const target = signals[index] ? 1 : 0;
+      if (target !== position) {
+        equity *= 1 - Math.abs(target - position) * exposure * costPerSide;
+        transitions += 1;
+      }
+      position = target;
+      equity *= 1 + position * exposure * (next.close / next.open - 1);
+
+      periodReturns.push(equity / previousEquity - 1);
+      peak = Math.max(peak, equity);
+      maxDrawdown = Math.max(maxDrawdown, 1 - equity / peak);
+      curve.push({ time: next.time, equity });
+    }
+
+    if (position) {
+      const previousEquity = equity;
+      equity *= 1 - exposure * costPerSide;
+      transitions += 1;
+      periodReturns.push(equity / previousEquity - 1);
+      curve[curve.length - 1].equity = equity;
+      peak = Math.max(peak, equity);
+      maxDrawdown = Math.max(maxDrawdown, 1 - equity / peak);
+    }
+
+    const mean = periodReturns.reduce((sum, value) => sum + value, 0) / Math.max(periodReturns.length, 1);
+    const variance = periodReturns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(periodReturns.length, 1);
+    const deviation = Math.sqrt(variance);
+    const periodsPerYear = (365 * 24 * 60 * 60) / settings.granularity;
+    return {
+      curve,
+      metrics: {
+        finalEquity: equity,
+        totalReturnPct: (equity / settings.initialCapital - 1) * 100,
+        maxDrawdownPct: maxDrawdown * 100,
+        annualizedSharpe: deviation ? (mean / deviation) * Math.sqrt(periodsPerYear) : 0,
+        positionChanges: transitions,
+      },
+    };
+  }
+
+  function validateCandles(candles, settings) {
+    if (!Array.isArray(candles) || candles.length < MIN_CANDLES) {
+      throw new Error(`At least ${MIN_CANDLES} valid candles are required; fewer were returned.`);
+    }
+    if (![3600, 21600, 86400].includes(settings.granularity)) {
+      throw new Error("Choose a supported interval: 1 hour, 6 hours, or 1 day.");
+    }
+    if (!Number.isFinite(settings.initialCapital) || settings.initialCapital < 100 || settings.initialCapital > 10_000_000 ||
+      !Number.isFinite(settings.exposurePct) || settings.exposurePct <= 0 || settings.exposurePct > 100 ||
+      !Number.isFinite(settings.feePct) || settings.feePct < 0 || settings.feePct > 5 ||
+      !Number.isFinite(settings.slippagePct) || settings.slippagePct < 0 || settings.slippagePct > 5) {
+      throw new Error("Check the capital, exposure, fee, and slippage assumptions.");
+    }
+    candles.forEach((candle, index) => {
+      const prices = [candle.open, candle.high, candle.low, candle.close];
+      if (!Number.isFinite(candle.time) || prices.some((price) => !Number.isFinite(price) || price <= 0) ||
+        candle.high < Math.max(candle.open, candle.close) || candle.low > Math.min(candle.open, candle.close) ||
+        (index > 0 && candle.time <= candles[index - 1].time)) {
+        throw new Error("Historical candles contain invalid or out-of-order OHLC values.");
+      }
+    });
+  }
+
+  function runPeriod(candles, settings, splitIndex, endExclusive) {
+    const periodCandles = candles.slice(0, endExclusive);
+    if (splitIndex - FEATURE_LOOKBACK < MIN_TRAINING_SAMPLES) {
+      throw new Error("Not enough pre-test history for a stable training window.");
+    }
+
+    const closes = periodCandles.map((candle) => candle.close);
+    const fastAverage = exponentialAverage(closes, 12);
+    const slowAverage = exponentialAverage(closes, 26);
+    const emaSignals = Array(periodCandles.length).fill(0);
+    for (let index = splitIndex; index < periodCandles.length - 1; index += 1) {
+      emaSignals[index] = Number(fastAverage[index] > slowAverage[index]);
+    }
+
+    const mlSignals = Array(periodCandles.length).fill(0);
+    let model = null;
+    let lastFit = -Infinity;
+    let trainingRows = 0;
+    let modelFits = 0;
+    for (let index = splitIndex; index < periodCandles.length - 1; index += 1) {
+      if (!model || index - lastFit >= RETRAIN_INTERVAL) {
+        const samples = trainingSamples(periodCandles, index);
+        model = fitModel(samples);
+        trainingRows = samples.length;
+        modelFits += 1;
+        lastFit = index;
+      }
+      const features = featureAt(periodCandles, index);
+      mlSignals[index] = Number(predictProbability(model, features) >= EXPOSURE_THRESHOLD);
+    }
+
+    const benchmarkSignals = Array(periodCandles.length).fill(0);
+    for (let index = splitIndex; index < periodCandles.length - 1; index += 1) benchmarkSignals[index] = 1;
+    const ema = simulate(periodCandles, emaSignals, splitIndex, settings);
+    const ml = simulate(periodCandles, mlSignals, splitIndex, settings);
+    const benchmark = simulate(periodCandles, benchmarkSignals, splitIndex, settings);
+    let missingIntervals = 0;
+    for (let index = 1; index < periodCandles.length; index += 1) {
+      missingIntervals += Math.max(0, Math.round((periodCandles[index].time - periodCandles[index - 1].time) / settings.granularity) - 1);
+    }
+
+    return {
+      candles: periodCandles.length,
+      trainingBars: splitIndex,
+      testBars: periodCandles.length - splitIndex,
+      testStart: periodCandles[splitIndex].time,
+      testEnd: periodCandles[periodCandles.length - 1].time,
+      trainingRows,
+      modelFits,
+      missingIntervals,
+      settings: { ...settings },
+      ema: ema.metrics,
+      ml: ml.metrics,
+      benchmark: benchmark.metrics,
+      curves: { ema: ema.curve, ml: ml.curve, benchmark: benchmark.curve },
+    };
+  }
+
+  function run(candles, settings) {
+    validateCandles(candles, settings);
+    const splitIndex = Math.floor(candles.length * 70 / 100);
+    return runPeriod(candles, settings, splitIndex, candles.length);
+  }
+
+  function runWalkForward(candles, settings, foldCount = 4) {
+    validateCandles(candles, settings);
+    if (!Number.isInteger(foldCount) || foldCount < 2 || foldCount > 8) {
+      throw new Error("Walk-forward testing supports 2 to 8 folds.");
+    }
+
+    const initialTrainingBars = Math.max(FEATURE_LOOKBACK + MIN_TRAINING_SAMPLES, Math.floor(candles.length * 70 / 100));
+    if (candles.length - initialTrainingBars < foldCount) {
+      throw new Error("Not enough candles for four chronological walk-forward folds.");
+    }
+    const results = [];
+    for (let fold = 0; fold < foldCount; fold += 1) {
+      const start = initialTrainingBars + Math.floor((candles.length - initialTrainingBars) * fold / foldCount);
+      const end = initialTrainingBars + Math.floor((candles.length - initialTrainingBars) * (fold + 1) / foldCount);
+      const result = runPeriod(candles, settings, start, end + 1);
+      results.push({
+        fold: fold + 1,
+        trainingBars: result.trainingBars,
+        testBars: result.testBars,
+        testStart: result.testStart,
+        testEnd: result.testEnd,
+        ema: result.ema,
+        ml: result.ml,
+        benchmark: result.benchmark,
+      });
+    }
+
+    const strategies = ["ema", "ml", "benchmark"];
+    const summary = Object.fromEntries(strategies.map((strategy) => {
+      const returns = results.map((fold) => fold[strategy].totalReturnPct);
+      const meanReturnPct = returns.reduce((sum, value) => sum + value, 0) / returns.length;
+      const returnStdDevPct = Math.sqrt(returns.reduce((sum, value) => sum + (value - meanReturnPct) ** 2, 0) / returns.length);
+      return [strategy, {
+        meanReturnPct,
+        returnStdDevPct,
+        profitableFolds: returns.filter((value) => value > 0).length,
+        folds: results.length,
+      }];
+    }));
+
+    return { foldCount, initialTrainingBars, folds: results, summary };
+  }
+
+  function trainMlModel(candles, decisionIndex = candles.length - 1) {
+    if (!Array.isArray(candles) || decisionIndex < FEATURE_LOOKBACK + MIN_TRAINING_SAMPLES + 1 ||
+      decisionIndex >= candles.length) {
+      throw new Error("Not enough past observations to train the ML challenger.");
+    }
+    const samples = trainingSamples(candles, decisionIndex);
+    return { model: fitModel(samples), trainingRows: samples.length };
+  }
+
+  function predictMlProbability(model, candles, index = candles.length - 1) {
+    const features = featureAt(candles, index);
+    if (!features) throw new Error("Not enough observations to calculate ML features.");
+    return predictProbability(model, features);
+  }
+
+  globalThis.MikuroBacktest = Object.freeze({
+    run,
+    runWalkForward,
+    trainMlModel,
+    predictMlProbability,
+    minimumCandles: MIN_CANDLES,
+    minimumMlObservations: FEATURE_LOOKBACK + MIN_TRAINING_SAMPLES + 2,
+  });
+})();
