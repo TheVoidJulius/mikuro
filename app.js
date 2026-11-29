@@ -151,6 +151,11 @@
   let connectRequestId = 0;
   let lastBacktestResult = null;
   let priceAlerts = [];
+  let stream = null;
+  let streamOpen = false;
+  let streamAttempt = 0;
+  let streamRetryTimer = 0;
+  let streamRenderPending = false;
   const paperEngineNeedsRearm = Boolean(state.paperEngine && state.paperEngine.enabled);
   if (state.paperEngine) {
     state.paperEngine.enabled = false;
@@ -320,6 +325,15 @@
     if (loadCandles && liveModeRequested && feedState !== "connecting") void loadCoinbaseCandles();
   }
 
+  function liveChangeTone(asset) {
+    return Number.isFinite(asset.change24h) ? (asset.change24h >= 0 ? "positive" : "negative") : "";
+  }
+
+  function liveChangeText(asset) {
+    if (Number.isFinite(asset.change24h)) return `${formatPercent(asset.change24h)} · 24h`;
+    return asset.time ? "last trade" : "waiting";
+  }
+
   function renderWatchlist() {
     const assets = getMarketAssets();
     $("#marketNavCount").textContent = String(assets.length).padStart(2, "0");
@@ -332,7 +346,7 @@
       <button class="watchlist-row" data-asset="${escapeHtml(asset.symbol)}" aria-label="View ${escapeHtml(asset.name)} ${liveModeRequested ? "Coinbase" : "demo"} chart">
         <span class="asset-avatar asset-${asset.tint}">${asset.short.slice(0, 1)}</span>
         <span class="watch-copy"><strong class="watch-symbol">${escapeHtml(asset.symbol)}</strong><small class="watch-name">${escapeHtml(asset.name)} · ${liveModeRequested ? "Coinbase" : "demo"}</small></span>
-        <span class="watch-price">${formatMarketPrice(asset.price)}<small class="watch-change ${liveModeRequested ? "" : asset.change >= 0 ? "positive" : "negative"}">${liveModeRequested ? (asset.time ? "last trade" : "waiting") : `${formatPercent(asset.change)} · example`}</small></span>
+        <span class="watch-price">${formatMarketPrice(asset.price)}<small class="watch-change ${liveModeRequested ? liveChangeTone(asset) : asset.change >= 0 ? "positive" : "negative"}">${liveModeRequested ? liveChangeText(asset) : `${formatPercent(asset.change)} · example`}</small></span>
       </button>`).join("");
   }
 
@@ -354,7 +368,7 @@
       <button class="surface market-tile" data-asset="${escapeHtml(asset.symbol)}">
         <span class="market-tile-top"><span class="asset-avatar asset-${asset.tint}">${asset.short.slice(0, 1)}</span><span class="market-tile-symbol"><strong>${escapeHtml(asset.symbol)}</strong><span>${escapeHtml(asset.name)} · ${liveModeRequested ? "Coinbase spot" : "demo"}</span></span></span>
         <span class="market-tile-price">${formatMarketPrice(asset.price)}</span>
-        <span class="market-tile-bottom"><small class="market-tile-note">${liveModeRequested ? (asset.time ? "Last trade" : "Waiting for first ticker") : "Example value · not a quote"}</small><small class="watch-change ${liveModeRequested ? "" : asset.change >= 0 ? "positive" : "negative"}">${liveModeRequested ? (asset.time ? new Date(asset.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—") : formatPercent(asset.change)}</small></span>
+        <span class="market-tile-bottom"><small class="market-tile-note">${liveModeRequested ? (asset.time ? "Last trade" : "Waiting for first ticker") : "Example value · not a quote"}</small><small class="watch-change ${liveModeRequested ? liveChangeTone(asset) : asset.change >= 0 ? "positive" : "negative"}">${liveModeRequested ? (Number.isFinite(asset.change24h) ? `${formatPercent(asset.change24h)} · 24h` : asset.time ? new Date(asset.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—") : formatPercent(asset.change)}</small></span>
         ${liveModeRequested ? "" : makeSparkline(index, asset.change >= 0)}
       </button>`).join("");
   }
@@ -363,7 +377,7 @@
     const labels = {
       disconnected: ["Data feed not connected", "Not linked"],
       connecting: ["Connecting to Coinbase…", "Connecting"],
-      connected: ["Coinbase · public data", "Connected"],
+      connected: [streamOpen ? "Coinbase · live stream" : "Coinbase · public data", "Connected"],
       stale: ["Coinbase · delayed snapshot", "Delayed"],
       error: ["Coinbase feed unavailable", "Unavailable"],
     };
@@ -381,7 +395,9 @@
       : feedState === "connecting"
         ? "Requesting read-only public market data. Your browser connects directly; no keys are sent."
         : feedState === "connected"
-          ? `Read-only USD spot snapshots · updated ${timestamp}. No account is connected; no orders can be sent.`
+          ? streamOpen
+            ? `Real-time public ticker stream, with a 30-second snapshot backup (last ${timestamp}). No account is connected; no orders can be sent.`
+            : `Read-only USD spot snapshots · updated ${timestamp}. No account is connected; no orders can be sent.`
           : feedState === "stale"
               ? `Ticker refresh failed: ${feedErrorMessage}. Last successful snapshot: ${timestamp}; treat displayed prices as stale.`
               : `Live data unavailable: ${feedErrorMessage}. Demo prices are hidden.`;
@@ -397,7 +413,7 @@
     $("#marketsFootMessage").textContent = !liveModeRequested
       ? "These example assets and chart values are UI placeholders. Choose a venue and data provider in Settings before using real market information."
       : feedState === "connected"
-        ? `Prices are last-trade snapshots, not executable quotes. ${COINBASE_POLL_INTERVAL / 1000}-second polling is for research only, not live order execution. Verify local account availability and terms directly with Coinbase.`
+        ? `Prices are last trades, not executable quotes. ${streamOpen ? "They stream in real time; the paper engine still samples every" : "Polling every"} ${COINBASE_POLL_INTERVAL / 1000} seconds${streamOpen ? "" : " is for research only"}. Nothing here places orders. Verify local account availability and terms directly with Coinbase.`
         : feedState === "stale"
           ? `${feedErrorMessage}. Displayed quotes are stale and must not be used for execution. The app does not place or cancel orders.`
           : feedState === "error" ? `${feedErrorMessage}. No demo prices are displayed after a real-data connection attempt fails.`
@@ -1075,9 +1091,82 @@
     }
   }
 
+  // Real-time layer on top of the 30-second polling. Polling stays the paper engine's clock;
+  // the stream only refreshes displayed prices and price alerts between polls.
+  function startStream(requestId) {
+    stopStream();
+    if (!("WebSocket" in window) || requestId !== connectRequestId || !liveAssets.length) return;
+    let socket;
+    try {
+      socket = new WebSocket(MikuroStream.url);
+    } catch (error) {
+      console.warn("Live price stream unavailable; snapshots continue.", error);
+      return;
+    }
+    stream = socket;
+    socket.onopen = () => {
+      socket.send(MikuroStream.subscribeMessage(liveAssets.map((asset) => asset.productId)));
+      streamOpen = true;
+      streamAttempt = 0;
+      updateFeedUi();
+    };
+    socket.onmessage = (event) => {
+      const tick = MikuroStream.parseTicker(event.data);
+      if (!tick) return;
+      const asset = liveAssets.find((item) => item.productId === tick.productId);
+      if (!asset) return;
+      asset.price = tick.price;
+      if (tick.bid) asset.bid = tick.bid;
+      if (tick.ask) asset.ask = tick.ask;
+      if (tick.volume) asset.volume = tick.volume;
+      if (Number.isFinite(tick.change24hPct)) asset.change24h = tick.change24hPct;
+      asset.time = new Date(tick.time).toISOString();
+      scheduleStreamRender();
+    };
+    socket.onclose = () => {
+      if (stream !== socket) return;
+      stream = null;
+      streamOpen = false;
+      updateFeedUi();
+      if (!liveModeRequested || requestId !== connectRequestId) return;
+      streamRetryTimer = window.setTimeout(() => startStream(requestId), MikuroStream.reconnectDelay(streamAttempt));
+      streamAttempt += 1;
+    };
+    socket.onerror = () => console.warn("Live price stream error; it will reconnect and snapshots continue.");
+  }
+
+  function stopStream() {
+    if (streamRetryTimer) window.clearTimeout(streamRetryTimer);
+    streamRetryTimer = 0;
+    const socket = stream;
+    stream = null;
+    streamOpen = false;
+    if (socket) {
+      socket.onclose = null;
+      socket.onmessage = null;
+      socket.close();
+    }
+  }
+
+  // Ticks can arrive many times a second; redraw at most once per second.
+  function scheduleStreamRender() {
+    if (streamRenderPending) return;
+    streamRenderPending = true;
+    window.setTimeout(() => {
+      streamRenderPending = false;
+      if (!liveModeRequested) return;
+      renderWatchlist();
+      renderMarkets();
+      renderChartLabels();
+      checkPriceAlerts();
+    }, 1_000);
+  }
+
   async function connectCoinbaseFeed() {
     if (feedState === "connecting") return;
     if (quoteTimer) window.clearInterval(quoteTimer);
+    streamAttempt = 0;
+    stopStream();
     const requestId = ++connectRequestId;
     liveModeRequested = true;
     feedState = "connecting";
@@ -1117,6 +1206,7 @@
           showToast(feedError, true);
         }
       }, COINBASE_POLL_INTERVAL);
+      startStream(requestId);
       addActivity("⌁", "Coinbase public data connected", "Read-only USD spot market snapshots · no account or order access");
     } catch (error) {
       if (requestId !== connectRequestId) return;
@@ -1133,6 +1223,7 @@
     chartRequestId += 1;
     if (quoteTimer) window.clearInterval(quoteTimer);
     quoteTimer = 0;
+    stopStream();
     liveModeRequested = false;
     liveAssets = [];
     chartCandles = [];

@@ -2,8 +2,8 @@
 
 // Network-first for the app's own files, so a new deploy is picked up on the next load;
 // the cache only serves as an offline fallback. Market data is never cached.
-const CACHE = "mikuro-shell-v2";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/backtest.js", "/paper-engine.js", "/alerts.js", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
+const CACHE = "mikuro-shell-v3";
+const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/backtest.js", "/paper-engine.js", "/alerts.js", "/stream.js", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

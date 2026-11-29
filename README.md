@@ -30,7 +30,7 @@ No package installation or build step is required.
 
 - The app starts with clearly labeled fictional sample figures. No market request is made until you explicitly connect the read-only Coinbase public feed or run a backtest.
 - Coinbase requests originate from your browser; Coinbase can see your IP address. Product availability and regional/account eligibility have not been verified.
-- The feed polls public USD spot tickers every 30 seconds. Last-trade snapshots are not executable quotes and are not suitable for low-latency trading.
+- Once connected, prices stream in real time over the Coinbase public WebSocket ticker (reconnecting with backoff if it drops), with 24h change. A 30-second REST snapshot runs alongside as a backup and as the paper engine's sampling clock. Last trades are not executable quotes.
 - The app requests no API keys, cookies, account endpoints, or order endpoints. Do not enter credentials or secrets into the app.
 
 ## Backtest research
