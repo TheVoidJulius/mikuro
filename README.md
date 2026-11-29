@@ -4,6 +4,8 @@
 
 ![Mikuro overview with the Coinbase public feed connected](docs/overview.webp)
 
+<img src="docs/phone.webp" alt="Mikuro overview on a phone" width="280">
+
 Mikuro is a static, browser-based trading research prototype. It includes a historical strategy comparison tool and an optional automated **paper-only** simulator. It has no brokerage account integration, server-side worker, or real order execution.
 
 ## Run locally
