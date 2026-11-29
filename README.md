@@ -2,9 +2,9 @@
 
 **Live:** https://mikuro.vercel.app (paper trading only, no real orders)
 
-![Mikuro overview with the Coinbase public feed connected](docs/overview.webp)
+![Mikuro overview with the live Coinbase stream connected](docs/overview.webp)
 
-<img src="docs/phone.webp" alt="Mikuro overview on a phone" width="280">
+<img src="docs/phone.webp" alt="Mikuro overview on a phone with the live stream connected" width="280">
 
 Mikuro is a static, browser-based trading research prototype. It includes a historical strategy comparison tool and an optional automated **paper-only** simulator. It has no brokerage account integration, server-side worker, or real order execution.
 
@@ -46,11 +46,19 @@ No build step is required. `npm install` is only needed for the optional AI expl
 - Saves the most recent 10 report summaries, assumptions, and fold metrics in this browser; reports can be downloaded as JSON. Historical reports are not sent to a server.
 - These are exploratory checks, not a production research pipeline or proof of a persistent edge. The simplified model omits market impact, queue position, partial fills, taxes, funding, data revisions, and other real-world effects. Missing candle intervals are reported but returns span those gaps.
 
+![Equity and drawdown charts for three strategies, with a hover readout](docs/backtest-chart.webp)
+
+![Parameter sweep heatmap with the training winner starred and the default outlined](docs/parameter-sweep.webp)
+
+
 ## Price alerts
 
 - On the Markets page, set alerts such as "BTC / USD at or above $70,000" for any of the five Coinbase USD markets.
 - Alerts are checked against the public feed every 30 seconds while the page is open, fire once, and show as an in-app toast, an Activity entry and, if you allow it, a system notification.
 - Alerts are saved in this browser only and never place orders.
+
+![Markets page with live prices, 24h change and price alerts](docs/price-alerts.webp)
+
 
 ## Automated paper engine
 
