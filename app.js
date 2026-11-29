@@ -1674,4 +1674,11 @@
     renderPaperEngine();
   }
   renderChart();
+
+  // Installable app + offline shell. Registration failure is harmless; the page works without it.
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("/sw.js").catch((error) => console.warn("Offline support is unavailable.", error));
+    });
+  }
 })();

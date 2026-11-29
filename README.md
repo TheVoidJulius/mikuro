@@ -55,6 +55,10 @@ No package installation or build step is required.
 - The account and recent simulated fills are persisted in local browser storage. Reloading always disarms the engine; it must be explicitly re-armed. It only runs while the page is open, can be interrupted by browser/device failure, and is not an authoritative audit ledger.
 - This simulator is not connected to a broker. It does not create real orders, fills, holdings, or investment recommendations.
 
+## Install as an app
+
+Mikuro is installable (PWA). In Chrome or Edge, use **Install app** in the address bar; on a phone, use **Add to Home screen**. A service worker keeps a copy of the app's own files so it opens offline; it always tries the network first, so new deploys load right away. Market data is never cached, and the live feed and backtests still need a connection.
+
 ## Vercel deployment
 
 The project is static HTML/CSS/JavaScript with no build command or server functions. Import the dedicated GitHub repository into Vercel and use the default static deployment settings. The Vercel site is publicly reachable; do not treat browser local storage as private or secure. No trading secrets are used or should be configured for this project.
