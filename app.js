@@ -738,6 +738,32 @@
 
   const TRADE_PAGE_SIZE = 20;
 
+  function csvCell(value) {
+    const text = String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  }
+
+  function downloadTradesCsv(result, strategy) {
+    const iso = (time) => new Date(time * 1000).toISOString();
+    const rows = [
+      ["trade", "strategy", "entry_time_utc", "exit_time_utc", "candles_held", "entry_price", "exit_price", "price_change_pct", "pnl_usd", "account_return_pct"],
+      ...result.trades[strategy].map((trade, index) => [
+        index + 1, seriesLabel(strategy, result.settings), iso(trade.entryTime), iso(trade.exitTime), trade.bars,
+        trade.entryPrice.toFixed(2), trade.exitPrice.toFixed(2), trade.priceChangePct.toFixed(4), trade.pnl.toFixed(2), trade.returnPct.toFixed(4),
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    const slug = strategy === "ema" ? result.settings.rule || "ema" : strategy === "ml" ? "ml" : "buy-and-hold";
+    link.download = `mikuro-trades-${result.product.toLowerCase()}-${slug}-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    showToast(`${result.trades[strategy].length} simulated trades downloaded.`);
+  }
+
   function renderBacktestTrades(result, strategy, showAll = false) {
     const trades = [...result.trades[strategy]].reverse();
     const visible = showAll ? trades : trades.slice(0, TRADE_PAGE_SIZE);
@@ -824,6 +850,7 @@
   function renderBacktestResults(product, result, reportSaved) {
     const container = $("#backtestResults");
     lastBacktestResult = result;
+    result.product = product;
     const tone = (value) => value >= 0 ? "positive" : "negative";
     const percent = (value) => `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`;
     const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
@@ -871,6 +898,7 @@
           <div class="timeframe-select trade-strategy-select" role="group" aria-label="Strategy">${metrics.map(([label, , key]) =>
             `<button type="button" data-trade-strategy="${key}">${escapeHtml(label)} · ${result.trades[key].length}</button>`).join("")}</div></div>
         <div id="backtestTrades"></div>
+        <button class="button button-small button-outline trade-csv" type="button" data-trade-csv>Download trades as CSV</button>
         <p class="backtest-disclosure">Newest first. Entries and exits fill at the next candle's open; a position still open at the end is closed at the final close. P&amp;L and account return include fees and slippage on both sides, at ${result.settings.exposurePct}% exposure.</p>
       </article>`);
     container.hidden = false;
@@ -1512,6 +1540,10 @@
     const tradeStrategy = event.target.closest("[data-trade-strategy]");
     if (tradeStrategy && lastBacktestResult) {
       renderBacktestTrades(lastBacktestResult, tradeStrategy.dataset.tradeStrategy);
+      return;
+    }
+    if (event.target.closest("[data-trade-csv]") && lastBacktestResult) {
+      downloadTradesCsv(lastBacktestResult, $("#backtestTrades").dataset.strategy);
       return;
     }
     const tradeToggle = event.target.closest("[data-trade-toggle]");
