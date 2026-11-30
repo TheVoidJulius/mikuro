@@ -1,4 +1,5 @@
 import Mascot from "../components/Mascot.jsx";
+import Badges from "../components/Badges.jsx";
 import { CoinBadge, FeedButton } from "../components/Shell.jsx";
 import { homeMood } from "../lib/mood.js";
 import { money, percent, price, timeAgo, tone } from "../lib/format.js";
@@ -11,7 +12,7 @@ const ACTIONS = [
   { id: "practice", pose: "cool", title: "Practice trading", text: "Let me trade pretend money live." },
 ];
 
-const DIARY_ICONS = { feed: "⚡", alert: "!", buy: "↗", sell: "↘", stop: "■", practice: "▶", test: "✓" };
+const DIARY_ICONS = { feed: "⚡", alert: "!", buy: "↗", sell: "↘", stop: "■", practice: "▶", test: "✓", badge: "★" };
 
 export default function Home({ go }) {
   const feed = useStore((state) => state.feed);
@@ -98,6 +99,8 @@ export default function Home({ go }) {
             </div>
           )}
         </div>
+
+        <Badges />
 
         <div className="panel panel-wide">
           <div className="panel-head"><h2>Mikuro's diary</h2></div>
