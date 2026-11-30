@@ -16,6 +16,9 @@ Mikuro is a cat who helps you learn trading: check live crypto prices, test trad
 - **Prices**: every coin's live price and chart, plus "Tell me when…" alerts.
 - **Test**: a three-step wizard (coin → idea → how far back) that ends in a plain-words verdict. Stats, every trade, robustness checks, a settings sweep and the AI explainer sit under "Show the details".
 - **Practice**: a pretend-money bot that trades live prices and explains each move.
+- **Build your own rule** (on Test): snap together blocks like "RSI below 30", "price above its 50-candle average", "take profit +5%" or "stop loss −3%". Buy when all buy blocks are true; sell when any sell block is. Save rules, test them, or copy them into Mikuro Bot.
+- **Badges and streaks**: 16 badges for learning moments (beating buy-and-hold, catching an overfit setting, building a rule…) and a day streak, shown on Home.
+- **Sign in to sync** (optional): an emailed one-time link, no password. Alerts, the practice account, saved rules, badges and Mikuro's diary follow you across devices. Without signing in, everything stays on the device.
 - A first-visit walkthrough (replay it with the **?** button), and two themes from the character sheets: Night (black Mikuro) and Day (white Mikuro).
 
 Mascot art lives in `design/` (the two character sheets); `python design/cut_mascot.py` cuts the poses into `public/mikuro/`.
