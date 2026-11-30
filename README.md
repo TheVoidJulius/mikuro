@@ -2,9 +2,11 @@
 
 **Live:** https://mikuro.vercel.app (paper trading only, no real orders)
 
-![Mikuro overview with the live Coinbase stream connected](docs/overview.webp)
+![Mikuro home in the Night theme: the giant MIKURO wordmark, black Mikuro with a speech bubble about today's market, and three action tiles](docs/overview.webp)
 
-<img src="docs/phone.webp" alt="Mikuro overview on a phone with the live stream connected" width="280">
+![Prices page in the Day theme with the white Mikuro and a live Ethereum chart](docs/day-theme.webp)
+
+<img src="docs/phone.webp" alt="Mikuro home on a phone, with the bottom tab bar" width="280">
 
 Mikuro is a cat who helps you learn trading: check live crypto prices, test trading ideas on real history, and practice with a pretend-money bot. Simple on the surface (a kid can use it), with the full research tools one tap away. There is no brokerage integration and no real order execution.
 
@@ -56,18 +58,18 @@ npm test
 - Saves the most recent 10 report summaries, assumptions, and fold metrics in this browser; reports can be downloaded as JSON. Historical reports are not sent to a server.
 - These are exploratory checks, not a production research pipeline or proof of a persistent edge. The simplified model omits market impact, queue position, partial fills, taxes, funding, data revisions, and other real-world effects. Missing candle intervals are reported but returns span those gaps.
 
-![Equity and drawdown charts for three strategies, with a hover readout](docs/backtest-chart.webp)
+![A test result: Mikuro's verdict, what $10,000 would have become for each strategy, and the money-over-time chart](docs/backtest-chart.webp)
 
-![Parameter sweep heatmap with the training winner starred and the default outlined](docs/parameter-sweep.webp)
+![Every setting side by side: the sweep heatmap, with Mikuro calling out an overfit winner](docs/parameter-sweep.webp)
 
 
 ## Price alerts
 
-- On the Markets page, set alerts such as "BTC / USD at or above $70,000" for any of the five Coinbase USD markets.
+- On the Prices page, fill in "Tell me when Bitcoin goes above $70,000" for any of the five Coinbase USD markets.
 - Alerts are checked against the public feed every 30 seconds while the page is open, fire once, and show as an in-app toast, an Activity entry and, if you allow it, a system notification.
 - Alerts are saved in this browser only and never place orders.
 
-![Markets page with live prices, 24h change and price alerts](docs/price-alerts.webp)
+![The "Tell me when..." alert sentence and two active alerts](docs/price-alerts.webp)
 
 
 ## Automated paper engine
