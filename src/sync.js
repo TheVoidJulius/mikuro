@@ -2,7 +2,7 @@
 // public.mikuro_user_data, readable and writable only by that user (row level security).
 import { createClient } from "@supabase/supabase-js";
 import { changed, merge, snapshot } from "./lib/syncMerge.mjs";
-import { applySynced, getState, log, setAccount, subscribe, syncableState, toast } from "./store.js";
+import { applySynced, getState, log, setAccount, subscribe, syncableState, toast, track } from "./store.js";
 
 // The publishable key is meant to be public; row level security protects the data.
 const URL = import.meta.env.VITE_SUPABASE_URL || "https://ypsxynwmxoecpvjnttyl.supabase.co";
@@ -66,7 +66,7 @@ function setUser(nextUser) {
   user = nextUser;
   if (user) {
     setAccount({ status: "signed-in", email: user.email || "" });
-    if (!wasSignedIn) pull();
+    if (!wasSignedIn) pull().then(() => track("signedIn"));
   } else {
     lastSynced = null;
     setAccount({ status: "signed-out", email: "", sync: "idle", syncedAt: 0, error: "" });

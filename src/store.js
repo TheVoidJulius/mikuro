@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Alerts, PaperEngine, Stream } from "./lib/engines.js";
 import { POLL_INTERVAL, loadAssets, loadTicker } from "./lib/coinbase.js";
 import { money, price as fmtPrice } from "./lib/format.js";
+import { emptyProgress, record } from "./lib/badges.mjs";
 
 const KEYS = {
   theme: "mikuro-theme",
@@ -11,6 +12,7 @@ const KEYS = {
   tour: "mikuro-tour-done",
   autoFeed: "mikuro-feed-auto",
   rules: "mikuro-my-rules",
+  progress: "mikuro-progress",
 };
 
 const read = (key, fallback) => {
@@ -57,6 +59,7 @@ let state = {
   assets: [],
   alerts: (read(KEYS.alerts, []) || []).filter(Alerts.isValid),
   rules: Array.isArray(read(KEYS.rules, [])) ? read(KEYS.rules, []) : [],
+  progress: { ...emptyProgress(), ...(read(KEYS.progress, null) || {}) },
   engine,
   engineTick: 0,
   activity: Array.isArray(saved.activity) ? saved.activity : [],
@@ -83,7 +86,7 @@ export function setAccount(patch) {
 // ---------- sync hooks (see sync.js) ----------
 /** The parts of the app that follow a signed-in user between devices. */
 export function syncableState() {
-  return { alerts: state.alerts, engine: state.engine, activity: state.activity, rules: state.rules, theme: state.theme, tourDone: read(KEYS.tour, false) === true };
+  return { alerts: state.alerts, engine: state.engine, activity: state.activity, rules: state.rules, progress: state.progress, theme: state.theme, tourDone: read(KEYS.tour, false) === true };
 }
 
 /** Applies merged data from the cloud. A practice account never resumes trading on its own here. */
@@ -96,6 +99,7 @@ export function applySynced(data) {
   }
   write(KEYS.alerts, data.alerts);
   write(KEYS.rules, data.rules || []);
+  if (data.progress) write(KEYS.progress, data.progress);
   if (data.theme === "light" || data.theme === "dark") write(KEYS.theme, data.theme);
   if (data.tourDone) write(KEYS.tour, true);
   set((current) => ({
@@ -103,6 +107,7 @@ export function applySynced(data) {
     engine: engineNext,
     activity: data.activity,
     rules: data.rules || [],
+    progress: data.progress ? { ...emptyProgress(), ...data.progress } : current.progress,
     theme: data.theme === "light" || data.theme === "dark" ? data.theme : current.theme,
     tourOpen: data.tourDone ? false : current.tourOpen,
     engineTick: current.engineTick + 1,
@@ -124,11 +129,13 @@ function persistApp() {
 export function setTheme(theme) {
   write(KEYS.theme, theme);
   set({ theme });
+  track("themeUsed", { theme });
 }
 export function openTour() { set({ tourOpen: true }); }
 export function closeTour() {
   write(KEYS.tour, true);
   set({ tourOpen: false });
+  track("tourDone");
 }
 
 let toastId = 0;
@@ -142,6 +149,18 @@ export function log(kind, title, detail = "") {
   const entry = { kind, title, detail, at: new Date().toISOString() };
   set((current) => ({ activity: [entry, ...current.activity].slice(0, 40), lastEvent: entry }));
   persistApp();
+}
+
+// ---------- badges and streaks ----------
+/** Records something the player did; unlocks badges with a toast and a diary entry. */
+export function track(event, extra = {}) {
+  const { progress, unlocked } = record(state.progress, event, extra);
+  write(KEYS.progress, progress);
+  set({ progress });
+  for (const badge of unlocked) {
+    toast(`Badge unlocked: ${badge.name}! ${badge.text}`, { mood: badge.pose });
+    log("badge", `Badge: ${badge.name}`, badge.text);
+  }
 }
 
 // ---------- live prices ----------
@@ -248,6 +267,7 @@ export async function connectFeed({ quiet = false } = {}) {
     }), POLL_INTERVAL);
     startStream(id);
     write(KEYS.autoFeed, true);
+    track("feedOn");
     if (!quiet) {
       toast("Prices are awake! They now update live.", { mood: "laugh" });
       log("feed", "Live prices on", "Read-only Coinbase prices. No account, no real orders.");
@@ -289,6 +309,7 @@ export function addAlert(productId, direction, target) {
     throw new Error(`${live.short} is already ${direction === "above" ? "above" : "below"} that (${fmtPrice(live.price)}).`);
   }
   saveAlerts([alert, ...state.alerts]);
+  track("alertSet");
   return alert;
 }
 export function removeAlert(id) { saveAlerts(state.alerts.filter((alert) => alert.id !== id)); }
@@ -303,6 +324,7 @@ function checkAlerts() {
     const message = `${short} is ${alert.direction === "above" ? "up at" : "down at"} ${fmtPrice(alert.triggeredPrice)}. You asked me to watch for ${fmtPrice(alert.price)}.`;
     toast(message, { mood: "shocked" });
     log("alert", `${short} alert`, message);
+    track("alertFired");
     if ("Notification" in window && Notification.permission === "granted") {
       try {
         new Notification("Mikuro spotted something!", { body: message, icon: "/icons/icon-192.png", tag: alert.id });
@@ -321,6 +343,7 @@ export function saveRule({ id, name, params }) {
   const rules = [rule, ...state.rules.filter((item) => item.id !== rule.id)].slice(0, 30);
   write(KEYS.rules, rules);
   set({ rules });
+  track("ruleSaved");
   return rule;
 }
 
@@ -351,6 +374,9 @@ function stepEngine() {
     const verb = result.fill.side === "BUY" ? "bought" : "sold";
     log(result.fill.side === "BUY" ? "buy" : "sell", `Pretend ${verb} ${short}`, `${result.fill.quantity.toFixed(6)} ${short} at ${money(result.fill.price)}`);
     toast(`I ${verb} some pretend ${short} at ${money(result.fill.price)}.`, { mood: result.fill.side === "BUY" ? "cool" : "proud" });
+    track("practiceTrade");
+    const account = PaperEngine.summary(current, result.fill.price);
+    if (current.trades.length >= 2 && account.totalPnl > 0 && !state.progress.earned["in-the-green"]) track("practiceGreen");
   } else if (current.halted) {
     log("stop", "Practice stopped by a safety limit", current.haltReason);
     toast(`Safety stop: ${current.haltReason}`, { mood: "angry" });
@@ -365,6 +391,7 @@ export function startPractice(config, productId) {
   if (!current || current.halted) {
     current = PaperEngine.createState(config, productId);
     log("practice", `Practice started with ${money(config.startingCapital)}`, `Watching ${productId.split("-")[0]} · pretend money only`);
+    track("practiceStarted");
   } else {
     log("practice", "Practice resumed", `Watching ${current.productId.split("-")[0]}`);
   }

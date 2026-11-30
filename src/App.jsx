@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { connectFeed, feedWasOn, useStore } from "./store.js";
+import { connectFeed, feedWasOn, getState, track, useStore } from "./store.js";
 import { BottomNav, Marquee, PAGES, Toasts, TopBar } from "./components/Shell.jsx";
 import Tour from "./components/Tour.jsx";
 import Home from "./pages/Home.jsx";
@@ -28,6 +28,9 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     // Someone who turned prices on before gets them back without asking again.
     if (feedWasOn()) connectFeed({ quiet: true });
+    // Opening the app counts toward streaks, and the current theme counts as tried.
+    track("opened");
+    track("themeUsed", { theme: getState().theme });
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 

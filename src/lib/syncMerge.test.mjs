@@ -44,7 +44,7 @@ test("theme follows the copy saved last; the tour stays done once done", () => {
 
 test("snapshots never include anything beyond the synced fields", () => {
   const snap = snapshot({ alerts: [], engine: null, activity: [], theme: "dark", tourDone: true, botToken: "secret", apiKey: "nope" });
-  assert.deepEqual(Object.keys(snap).sort(), ["activity", "alerts", "engine", "rules", "savedAt", "theme", "tourDone", "version"]);
+  assert.deepEqual(Object.keys(snap).sort(), ["activity", "alerts", "engine", "progress", "rules", "savedAt", "theme", "tourDone", "version"]);
   assert.equal(changed(snap, { ...snap, savedAt: "later" }), false);
   assert.equal(changed(snap, { ...snap, theme: "light" }), true);
 });

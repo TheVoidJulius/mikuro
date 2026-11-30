@@ -8,7 +8,7 @@ import { Backtest } from "../lib/engines.js";
 import { PRODUCTS, coinFor, loadBacktestCandles } from "../lib/coinbase.js";
 import { verdict } from "../lib/mood.js";
 import { money, percent, roundMoney, shortDate, tone } from "../lib/format.js";
-import { log, toast } from "../store.js";
+import { log, toast, track } from "../store.js";
 
 export const IDEAS = [
   { rule: "ema", name: "Ride the trend", pose: "cool", text: "Buy when the short-term average climbs above the long-term one. Sell when it drops back." },
@@ -65,6 +65,8 @@ export default function Test() {
       outcome.candlesData = candles;
       setResult(outcome);
       setRun({ status: "done", progress: 1, error: "" });
+      track("testRun", { idea: rule });
+      if (outcome.ema.totalReturnPct > outcome.benchmark.totalReturnPct) track("testBeatHold");
       log("test", `Tested "${idea.name}" on ${coin.short}`, `${percent(outcome.ema.totalReturnPct)} vs holding ${percent(outcome.benchmark.totalReturnPct)} over ${span.label}`);
       requestAnimationFrame(() => document.getElementById("test-result")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (error) {

@@ -1,14 +1,16 @@
 // How two copies of a user's Mikuro data (this device and the cloud) combine.
 // Pure functions so the rules are unit-tested (syncMerge.test.mjs).
 
+import { emptyProgress, mergeProgress } from "./badges.mjs";
+
 export const SYNC_VERSION = 1;
 const MAX_ALERTS = 20;
 const MAX_ACTIVITY = 40;
 const MAX_RULES = 30;
 
 /** What gets synced. Never exchange keys or bot tokens. */
-export function snapshot({ alerts, engine, activity, theme, tourDone, rules }) {
-  return { version: SYNC_VERSION, alerts: alerts || [], engine: engine || null, activity: activity || [], rules: rules || [], theme, tourDone: Boolean(tourDone), savedAt: new Date().toISOString() };
+export function snapshot({ alerts, engine, activity, theme, tourDone, rules, progress }) {
+  return { version: SYNC_VERSION, alerts: alerts || [], engine: engine || null, activity: activity || [], rules: rules || [], progress: progress || emptyProgress(), theme, tourDone: Boolean(tourDone), savedAt: new Date().toISOString() };
 }
 
 function mergeAlerts(local = [], remote = []) {
@@ -67,6 +69,7 @@ export function merge(local, remote) {
     engine: mergeEngine(local.engine, remote.engine),
     activity: mergeActivity(local.activity, remote.activity),
     rules: mergeRules(local.rules, remote.rules),
+    progress: mergeProgress(local.progress || emptyProgress(), remote.progress || emptyProgress()),
     theme: (remoteNewer ? remote.theme : local.theme) || local.theme || remote.theme,
     tourDone: Boolean(local.tourDone || remote.tourDone),
     savedAt: new Date().toISOString(),

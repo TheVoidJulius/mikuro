@@ -3,7 +3,7 @@ import LineChart from "./LineChart.jsx";
 import Mascot from "./Mascot.jsx";
 import { Backtest } from "../lib/engines.js";
 import { money, percent, price, holding, tone } from "../lib/format.js";
-import { log, toast } from "../store.js";
+import { log, toast, track } from "../store.js";
 
 const COLORS = { ema: "var(--accent)", ml: "var(--accent-3)", benchmark: "var(--accent-2)" };
 const KEYS = ["ema", "ml", "benchmark"];
@@ -176,6 +176,7 @@ function Sweep({ result }) {
       try {
         const outcome = Backtest.sweep(result.candlesData, result.settings);
         setSweep(outcome);
+        if (outcome.best.trainReturnPct > 0 && outcome.bestTestRank > Math.ceil(outcome.combinations / 3)) track("overfitSpotted");
         log("test", "Tried every setting", `${outcome.combinations} versions of ${Backtest.rules[outcome.rule]}`);
       } catch (error) {
         toast(error.message, { error: true });
