@@ -388,7 +388,14 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
 .block-remove { width: 30px; height: 30px; margin-top: 3px; border: 0; border-radius: 50%; background: var(--panel-2); color: var(--muted); font-size: 1.1rem; cursor: pointer; }
 .block-add { width: 100%; height: 44px; padding: 0 12px; border: 2px dashed var(--line); border-radius: 14px; background: transparent; color: var(--accent); font-weight: 900; cursor: pointer; }
 .rule-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.rule-foot p { margin: 0; }
+.rule-foot p { margin: 0; flex: 1 1 260px; }
+.rule-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rule-name { height: 46px; width: 14rem; max-width: 100%; padding: 0 12px; border: 2px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font-weight: 700; }
+.saved-rules { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); }
+.saved-rule { display: inline-flex; align-items: center; border: 2px solid var(--line); border-radius: 999px; background: var(--bg); overflow: hidden; }
+.saved-rule.is-active { border-color: var(--accent); }
+.saved-rule button { border: 0; background: transparent; padding: 6px 12px; font-weight: 900; color: var(--text); cursor: pointer; }
+.saved-rule .saved-rule-x { padding: 6px 10px 6px 4px; color: var(--muted); }
 
 /* ---------- account ---------- */
 .account-btn { position: relative; height: 40px; min-width: 40px; padding: 0 16px; border: 2px solid var(--text); border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 900; cursor: pointer; white-space: nowrap; }

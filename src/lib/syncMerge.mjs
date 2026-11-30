@@ -4,10 +4,11 @@
 export const SYNC_VERSION = 1;
 const MAX_ALERTS = 20;
 const MAX_ACTIVITY = 40;
+const MAX_RULES = 30;
 
 /** What gets synced. Never exchange keys or bot tokens. */
-export function snapshot({ alerts, engine, activity, theme, tourDone }) {
-  return { version: SYNC_VERSION, alerts: alerts || [], engine: engine || null, activity: activity || [], theme, tourDone: Boolean(tourDone), savedAt: new Date().toISOString() };
+export function snapshot({ alerts, engine, activity, theme, tourDone, rules }) {
+  return { version: SYNC_VERSION, alerts: alerts || [], engine: engine || null, activity: activity || [], rules: rules || [], theme, tourDone: Boolean(tourDone), savedAt: new Date().toISOString() };
 }
 
 function mergeAlerts(local = [], remote = []) {
@@ -33,6 +34,16 @@ function mergeActivity(local = [], remote = []) {
     .slice(0, MAX_ACTIVITY);
 }
 
+/** Saved custom rules: combined by id; the most recently edited copy of a rule wins; deletions are kept as tombstones. */
+function mergeRules(local = [], remote = []) {
+  const byId = new Map();
+  for (const rule of [...remote, ...local]) {
+    const existing = byId.get(rule.id);
+    if (!existing || Date.parse(rule.updatedAt || 0) > Date.parse(existing.updatedAt || 0)) byId.set(rule.id, rule);
+  }
+  return [...byId.values()].sort((left, right) => Date.parse(right.updatedAt || 0) - Date.parse(left.updatedAt || 0)).slice(0, MAX_RULES);
+}
+
 const engineTime = (engine) => Date.parse(engine?.updatedAt || 0) || 0;
 
 /** The practice account that moved most recently wins; one that is trading beats a stopped one. */
@@ -55,6 +66,7 @@ export function merge(local, remote) {
     alerts: mergeAlerts(local.alerts, remote.alerts),
     engine: mergeEngine(local.engine, remote.engine),
     activity: mergeActivity(local.activity, remote.activity),
+    rules: mergeRules(local.rules, remote.rules),
     theme: (remoteNewer ? remote.theme : local.theme) || local.theme || remote.theme,
     tourDone: Boolean(local.tourDone || remote.tourDone),
     savedAt: new Date().toISOString(),

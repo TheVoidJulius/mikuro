@@ -44,7 +44,7 @@ test("theme follows the copy saved last; the tour stays done once done", () => {
 
 test("snapshots never include anything beyond the synced fields", () => {
   const snap = snapshot({ alerts: [], engine: null, activity: [], theme: "dark", tourDone: true, botToken: "secret", apiKey: "nope" });
-  assert.deepEqual(Object.keys(snap).sort(), ["activity", "alerts", "engine", "savedAt", "theme", "tourDone", "version"]);
+  assert.deepEqual(Object.keys(snap).sort(), ["activity", "alerts", "engine", "rules", "savedAt", "theme", "tourDone", "version"]);
   assert.equal(changed(snap, { ...snap, savedAt: "later" }), false);
   assert.equal(changed(snap, { ...snap, theme: "light" }), true);
 });
@@ -52,4 +52,15 @@ test("snapshots never include anything beyond the synced fields", () => {
 test("an unknown cloud format is ignored rather than mixed in", () => {
   const local = base({ theme: "dark" });
   assert.equal(merge(local, { version: 99, theme: "light" }).theme, "dark");
+});
+
+test("saved rules merge by id, the latest edit wins, and deletions stick", () => {
+  const rule = (id, name, updatedAt, deleted = false) => ({ id, name, updatedAt, deleted, params: {} });
+  const merged = merge(
+    base({ rules: [rule("a", "Dip v2", "2026-11-30T10:00:00Z"), rule("b", "Trend", "2026-11-30T09:00:00Z", true)] }),
+    base({ rules: [rule("a", "Dip", "2026-11-30T08:00:00Z"), rule("b", "Trend", "2026-11-30T08:30:00Z"), rule("c", "Breakout", "2026-11-30T07:00:00Z")] }),
+  );
+  assert.equal(merged.rules.find((item) => item.id === "a").name, "Dip v2");
+  assert.equal(merged.rules.find((item) => item.id === "b").deleted, true);
+  assert.equal(merged.rules.length, 3);
 });

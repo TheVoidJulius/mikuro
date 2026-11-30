@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Backtest } from "../lib/engines.js";
-import { toast } from "../store.js";
+import { deleteRule, log, saveRule, toast, useStore } from "../store.js";
 
 export const NEW_BLOCK = {
   rsi: { kind: "rsi", period: 14, op: "below", value: 30 },
@@ -95,6 +96,24 @@ function Side({ side, rule, onChange }) {
 /** Snap-together rule editor: buy blocks (all true) and sell blocks (any true). */
 export default function RuleBuilder({ rule, onChange }) {
   const problem = ruleProblem(rule);
+  const saved = useStore((state) => state.rules).filter((item) => !item.deleted);
+  const [name, setName] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const load = (item) => {
+    onChange(item.params);
+    setName(item.name);
+    setEditingId(item.id);
+  };
+  const save = () => {
+    try {
+      const stored = saveRule({ id: editingId, name, params: Backtest.validateCustomRule(rule) });
+      setEditingId(stored.id);
+      toast(`Saved "${stored.name}". It's in your rules on every signed-in device.`, { mood: "proud" });
+      log("test", `Saved rule "${stored.name}"`);
+    } catch (error) {
+      toast(error.message, { error: true });
+    }
+  };
   const copyForBot = async () => {
     const snippet = JSON.stringify({ rule: "custom", params: Backtest.validateCustomRule(rule) }, null, 2);
     try {
@@ -106,11 +125,30 @@ export default function RuleBuilder({ rule, onChange }) {
   };
   return (
     <div className="rule-builder">
+      {saved.length > 0 && (
+        <div className="saved-rules" aria-label="My saved rules">
+          <span>My rules:</span>
+          {saved.map((item) => (
+            <span key={item.id} className={`saved-rule ${item.id === editingId ? "is-active" : ""}`}>
+              <button type="button" onClick={() => load(item)}>{item.name}</button>
+              <button type="button" className="saved-rule-x" aria-label={`Delete ${item.name}`} onClick={() => {
+                if (!window.confirm(`Delete the rule "${item.name}"?`)) return;
+                deleteRule(item.id);
+                if (item.id === editingId) setEditingId(null);
+              }}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
       <Side side="buy" rule={rule} onChange={onChange} />
       <Side side="sell" rule={rule} onChange={onChange} />
       <div className="rule-foot">
         {problem ? <p className="warn" role="alert">{problem}</p> : <p className="hint">Rules only look at finished candles, never the future. Numbers are counted in candles of the size you pick below.</p>}
-        <button className="btn btn-ghost" type="button" onClick={copyForBot} disabled={Boolean(problem)}>Copy for Mikuro Bot</button>
+        <div className="rule-actions">
+          <input className="rule-name" value={name} maxLength={40} onChange={(event) => setName(event.target.value)} placeholder="Name this rule" aria-label="Rule name" />
+          <button className="btn" type="button" onClick={save} disabled={Boolean(problem) || !name.trim()}>{editingId ? "Save changes" : "Save rule"}</button>
+          <button className="btn btn-ghost" type="button" onClick={copyForBot} disabled={Boolean(problem)}>Copy for Mikuro Bot</button>
+        </div>
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ const KEYS = {
   legacy: "mikuro-paper-workspace-v1",
   tour: "mikuro-tour-done",
   autoFeed: "mikuro-feed-auto",
+  rules: "mikuro-my-rules",
 };
 
 const read = (key, fallback) => {
@@ -55,6 +56,7 @@ let state = {
   feed: { status: "off", streaming: false, error: "", updatedAt: 0 },
   assets: [],
   alerts: (read(KEYS.alerts, []) || []).filter(Alerts.isValid),
+  rules: Array.isArray(read(KEYS.rules, [])) ? read(KEYS.rules, []) : [],
   engine,
   engineTick: 0,
   activity: Array.isArray(saved.activity) ? saved.activity : [],
@@ -81,7 +83,7 @@ export function setAccount(patch) {
 // ---------- sync hooks (see sync.js) ----------
 /** The parts of the app that follow a signed-in user between devices. */
 export function syncableState() {
-  return { alerts: state.alerts, engine: state.engine, activity: state.activity, theme: state.theme, tourDone: read(KEYS.tour, false) === true };
+  return { alerts: state.alerts, engine: state.engine, activity: state.activity, rules: state.rules, theme: state.theme, tourDone: read(KEYS.tour, false) === true };
 }
 
 /** Applies merged data from the cloud. A practice account never resumes trading on its own here. */
@@ -93,12 +95,14 @@ export function applySynced(data) {
     engineNext.enabled = false;
   }
   write(KEYS.alerts, data.alerts);
+  write(KEYS.rules, data.rules || []);
   if (data.theme === "light" || data.theme === "dark") write(KEYS.theme, data.theme);
   if (data.tourDone) write(KEYS.tour, true);
   set((current) => ({
     alerts: data.alerts.filter(Alerts.isValid),
     engine: engineNext,
     activity: data.activity,
+    rules: data.rules || [],
     theme: data.theme === "light" || data.theme === "dark" ? data.theme : current.theme,
     tourOpen: data.tourDone ? false : current.tourOpen,
     engineTick: current.engineTick + 1,
@@ -305,6 +309,25 @@ function checkAlerts() {
       } catch { /* system notifications are optional */ }
     }
   }
+}
+
+// ---------- saved custom rules ----------
+/** Saves a rule (new or updated). Deleted rules stay as tombstones so other devices learn about it. */
+export function saveRule({ id, name, params }) {
+  const clean = name.trim().slice(0, 40);
+  if (!clean) throw new Error("Give your rule a short name.");
+  const now = new Date().toISOString();
+  const rule = { id: id || `rule-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: clean, params, updatedAt: now, deleted: false };
+  const rules = [rule, ...state.rules.filter((item) => item.id !== rule.id)].slice(0, 30);
+  write(KEYS.rules, rules);
+  set({ rules });
+  return rule;
+}
+
+export function deleteRule(id) {
+  const rules = state.rules.map((item) => (item.id === id ? { ...item, deleted: true, updatedAt: new Date().toISOString() } : item));
+  write(KEYS.rules, rules);
+  set({ rules });
 }
 
 // ---------- practice engine ----------
