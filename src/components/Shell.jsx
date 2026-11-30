@@ -35,7 +35,7 @@ export function FeedButton({ big = false }) {
 
 function LivePill() {
   const feed = useStore((state) => state.feed);
-  const labels = { off: "Prices asleep", connecting: "Waking…", live: feed.streaming ? "Live" : "Live · 30 s", stale: "Delayed", error: "Offline" };
+  const labels = { off: "Prices asleep", connecting: "Waking…", live: "Live", stale: "Delayed", error: "Offline" };
   const on = feed.status === "live" || feed.status === "stale";
   return (
     <button
