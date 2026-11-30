@@ -61,6 +61,7 @@ let state = {
   toasts: [],
   tourOpen: !read(KEYS.tour, false),
   lastEvent: null,
+  account: { status: "signed-out", email: "", sync: "idle", syncedAt: 0, error: "" },
 };
 
 const listeners = new Set();
@@ -69,6 +70,41 @@ function set(patch) {
   listeners.forEach((listener) => listener());
 }
 export const getState = () => state;
+export function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+export function setAccount(patch) {
+  set((current) => ({ account: { ...current.account, ...patch } }));
+}
+
+// ---------- sync hooks (see sync.js) ----------
+/** The parts of the app that follow a signed-in user between devices. */
+export function syncableState() {
+  return { alerts: state.alerts, engine: state.engine, activity: state.activity, theme: state.theme, tourDone: read(KEYS.tour, false) === true };
+}
+
+/** Applies merged data from the cloud. A practice account never resumes trading on its own here. */
+export function applySynced(data) {
+  let engineNext = data.engine || null;
+  if (engineNext && engineNext !== state.engine) {
+    engineNext = { ...engineNext };
+    if (engineNext.enabled) engineNext.status = "paused-reload";
+    engineNext.enabled = false;
+  }
+  write(KEYS.alerts, data.alerts);
+  if (data.theme === "light" || data.theme === "dark") write(KEYS.theme, data.theme);
+  if (data.tourDone) write(KEYS.tour, true);
+  set((current) => ({
+    alerts: data.alerts.filter(Alerts.isValid),
+    engine: engineNext,
+    activity: data.activity,
+    theme: data.theme === "light" || data.theme === "dark" ? data.theme : current.theme,
+    tourOpen: data.tourDone ? false : current.tourOpen,
+    engineTick: current.engineTick + 1,
+  }));
+  persistApp();
+}
 export function useStore(selector) {
   return useSyncExternalStore((listener) => {
     listeners.add(listener);
