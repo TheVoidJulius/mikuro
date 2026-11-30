@@ -6,25 +6,35 @@
 
 <img src="docs/phone.webp" alt="Mikuro overview on a phone with the live stream connected" width="280">
 
-Mikuro is a static, browser-based trading research prototype. It includes a historical strategy comparison tool and an optional automated **paper-only** simulator. It has no brokerage account integration, server-side worker, or real order execution.
+Mikuro is a cat who helps you learn trading: check live crypto prices, test trading ideas on real history, and practice with a pretend-money bot. Simple on the surface (a kid can use it), with the full research tools one tap away. There is no brokerage integration and no real order execution.
+
+## The app
+
+- **Home**: Mikuro reacts to the market (happy on green days, shocked on red ones, asleep when prices are off) and keeps a diary of what it did.
+- **Prices**: every coin's live price and chart, plus "Tell me when…" alerts.
+- **Test**: a three-step wizard (coin → idea → how far back) that ends in a plain-words verdict. Stats, every trade, robustness checks, a settings sweep and the AI explainer sit under "Show the details".
+- **Practice**: a pretend-money bot that trades live prices and explains each move.
+- A first-visit walkthrough (replay it with the **?** button), and two themes from the character sheets: Night (black Mikuro) and Day (white Mikuro).
+
+Mascot art lives in `design/` (the two character sheets); `python design/cut_mascot.py` cuts the poses into `public/mikuro/`.
 
 ## Run locally
 
-From the project folder:
+Built with React and Vite. From the project folder:
 
 ```powershell
-python -m http.server 4173 --bind 127.0.0.1
+npm install
 ```
-
-Open [http://localhost:4173](http://localhost:4173).
-
-Run the unit tests with Node.js:
 
 ```powershell
-node --test backtest.test.js paper-engine.test.js
+npm run dev
 ```
 
-No build step is required. `npm install` is only needed for the optional AI explainer function.
+Open [http://localhost:5173](http://localhost:5173). Run the unit tests (trading logic in `src/lib/`, explainer checks in `api/`):
+
+```powershell
+npm test
+```
 
 ## Market data and privacy
 
@@ -82,7 +92,7 @@ Mikuro is installable (PWA). In Chrome or Edge, use **Install app** in the addre
 
 ## Vercel deployment
 
-The project is static HTML/CSS/JavaScript with no build command or server functions. Import the dedicated GitHub repository into Vercel and use the default static deployment settings. The Vercel site is publicly reachable; do not treat browser local storage as private or secure. No trading secrets are used or should be configured for this project.
+Vercel builds the app with `npm run build` (Vite, output in `dist/`) and serves the optional `api/explain.js` function. Every push to `main` redeploys. The site is public; do not treat browser local storage as private or secure. No trading secrets are used or should be configured for this project.
 
 `vercel.json` sets security headers and a restrictive Content Security Policy for the static app and its read-only Coinbase requests.
 

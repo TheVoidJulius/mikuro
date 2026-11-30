@@ -4,3 +4,4 @@ docs
 api/*.test.js
 node_modules
 README.md
+design
