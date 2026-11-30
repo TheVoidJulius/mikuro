@@ -3,6 +3,7 @@ import LineChart from "../components/LineChart.jsx";
 import Mascot from "../components/Mascot.jsx";
 import { CoinBadge } from "../components/Shell.jsx";
 import BacktestDetails from "../components/BacktestDetails.jsx";
+import RuleBuilder, { DEFAULT_RULE, ruleProblem } from "../components/RuleBuilder.jsx";
 import { Backtest } from "../lib/engines.js";
 import { PRODUCTS, coinFor, loadBacktestCandles } from "../lib/coinbase.js";
 import { verdict } from "../lib/mood.js";
@@ -14,6 +15,7 @@ export const IDEAS = [
   { rule: "rsi", name: "Buy the dip", pose: "smug", text: "Buy after a sharp fall (RSI under 30). Sell once the price recovers." },
   { rule: "bollinger", name: "Snap back", pose: "confused", text: "Buy when the price drops below its usual range. Sell when it's back in the middle." },
   { rule: "donchian", name: "Breakout", pose: "shocked", text: "Buy when the price beats its 20-candle high. Sell if it falls under its 10-candle low." },
+  { rule: "custom", name: "Build my own", pose: "laptop", text: "Snap together your own buy and sell blocks, then test them like any other idea." },
 ];
 const SPANS = [
   { days: 30, label: "1 month", granularity: 3600 },
@@ -30,6 +32,8 @@ export const SERIES = [
 export default function Test() {
   const [productId, setProductId] = useState("BTC-USD");
   const [rule, setRule] = useState("ema");
+  const [custom, setCustom] = useState(DEFAULT_RULE);
+  const customProblem = rule === "custom" ? ruleProblem(custom) : "";
   const [span, setSpan] = useState(SPANS[1]);
   const [advanced, setAdvanced] = useState({ granularity: 21600, capital: 10000, exposure: 25, fee: 0.6, slippage: 0.1 });
   const [run, setRun] = useState({ status: "idle", progress: 0, error: "" });
@@ -47,6 +51,7 @@ export default function Test() {
       feePct: Number(advanced.fee),
       slippagePct: Number(advanced.slippage),
       rule,
+      ...(rule === "custom" ? { params: Backtest.validateCustomRule(custom) } : {}),
     };
     setRun({ status: "loading", progress: 0, error: "" });
     try {
@@ -104,6 +109,7 @@ export default function Test() {
               </button>
             ))}
           </div>
+          {rule === "custom" && <RuleBuilder rule={custom} onChange={setCustom} />}
         </li>
         <li className="step">
           <h2><span className="step-no">3</span>How far back?</h2>
@@ -135,7 +141,7 @@ export default function Test() {
 
       <div className="run-bar">
         <p>Testing <strong>{idea.name}</strong> on <strong>{coin.name}</strong> over the last <strong>{span.label}</strong>.</p>
-        <button className="btn btn-primary btn-big" onClick={start} disabled={busy}>{busy ? "Testing…" : "Run the test"}</button>
+        <button className="btn btn-primary btn-big" onClick={start} disabled={busy || Boolean(customProblem)}>{busy ? "Testing…" : "Run the test"}</button>
       </div>
       {busy && (
         <div className="panel loading-panel" role="status">
@@ -157,8 +163,9 @@ export default function Test() {
 function Result({ result }) {
   const idea = IDEAS.find((item) => item.rule === (result.settings.rule || "ema"));
   const coin = coinFor(result.product);
-  const mood = verdict(result, idea.name, coin.short);
-  const names = { ema: idea.name, ml: "Robot guess", benchmark: `Just hold ${coin.short}` };
+  const ruleName = idea.rule === "custom" ? "Your rule" : idea.name;
+  const mood = verdict(result, ruleName, coin.short);
+  const names = { ema: ruleName, ml: "Robot guess", benchmark: `Just hold ${coin.short}` };
   const notes = {
     ema: `${result.ema.trades} trade${result.ema.trades === 1 ? "" : "s"}`,
     ml: "An experimental learning model",

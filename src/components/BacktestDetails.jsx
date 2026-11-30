@@ -161,6 +161,14 @@ function Sweep({ result }) {
   const [sweep, setSweep] = useState(null);
   const [busy, setBusy] = useState(false);
   const grid = Backtest.ruleParams[result.settings.rule || "ema"];
+  if (!grid.x) {
+    return (
+      <section className="panel">
+        <h3>Try every setting</h3>
+        <p className="hint">The settings sweep works with the built-in ideas. For your own rule, change a number in the builder and test again; if a tiny change flips the result, the rule is fragile.</p>
+      </section>
+    );
+  }
 
   const runSweep = () => {
     setBusy(true);
