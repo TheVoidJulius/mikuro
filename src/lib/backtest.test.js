@@ -254,3 +254,11 @@ test("a block rule runs through a full backtest like any other rule", () => {
   const result = B().run(makeCandles(), { ...settings, rule: "custom" });
   assert(Number.isFinite(result.ema.totalReturnPct));
 });
+
+test("a backtest uses the custom rule's own blocks, not the defaults", () => {
+  const candles = makeCandles();
+  const never = B().run(candles, { ...settings, rule: "custom", params: { buy: [{ kind: "rsi", period: 14, op: "below", value: 1 }], sell: [{ kind: "stop_loss", value: 5 }] } });
+  const often = B().run(candles, { ...settings, rule: "custom", params: { buy: [{ kind: "rsi", period: 14, op: "below", value: 70 }], sell: [{ kind: "rsi", period: 14, op: "above", value: 72 }] } });
+  assert.equal(never.ema.trades, 0);
+  assert(often.ema.trades > 0);
+});

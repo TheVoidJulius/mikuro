@@ -417,7 +417,7 @@
     }
 
     // The rule slot keeps the "ema" key so reports saved before other rules existed still load.
-    const emaSignals = ruleSignals(settings.rule || "ema", periodCandles, splitIndex);
+    const emaSignals = ruleSignals(settings.rule || "ema", periodCandles, splitIndex, settings.params || {});
 
     const mlSignals = Array(periodCandles.length).fill(0);
     let model = null;
