@@ -30,6 +30,10 @@ export function validateConfig(config, env = {}) {
   if (typeof config.symbol !== "string" || !/^[A-Z0-9]+\/[A-Z0-9]+$/.test(config.symbol)) errors.push('symbol must look like "BTC/USDT".');
   if (!TIMEFRAMES[config.timeframe]) errors.push(`timeframe must be one of ${Object.keys(TIMEFRAMES).join(", ")}.`);
   if (!Object.hasOwn(Backtest.rules, config.strategy?.rule)) errors.push(`strategy.rule must be one of ${Object.keys(Backtest.rules).join(", ")}.`);
+  if (config.strategy?.rule === "custom") {
+    // Rules pasted from the website's "Copy for Mikuro Bot" button.
+    try { Backtest.validateCustomRule(config.strategy.params); } catch (error) { errors.push(`strategy.params: ${error.message}`); }
+  }
   const limits = config.limits || {};
   for (const [key, [min, max]] of Object.entries(LIMIT_RANGES)) {
     if (!Number.isFinite(limits[key]) || limits[key] < min || limits[key] > max) errors.push(`limits.${key} must be between ${min} and ${max}.`);

@@ -130,3 +130,15 @@ test("equity: counts capital, realized profit and the open position", () => {
   applyFill(state, { side: "buy", amount: 1, price: 50, cost: 50, fee: 0 }, 1);
   assert.equal(equity(state, config, 60), 110);
 });
+
+test("config: accepts a custom rule from the website and rejects a broken one", () => {
+  const custom = { rule: "custom", params: { buy: [{ kind: "rsi", period: 14, op: "below", value: 30 }], sell: [{ kind: "stop_loss", value: 3 }] } };
+  assert.doesNotThrow(() => validateConfig({ ...config, strategy: custom }));
+  assert.throws(() => validateConfig({ ...config, strategy: { rule: "custom", params: { buy: [], sell: [] } } }), /strategy.params: Add at least one buy block/);
+});
+
+test("decide: a custom rule drives the bot's decisions", () => {
+  const custom = { rule: "custom", params: { buy: [{ kind: "change", lookback: 5, op: "above", value: 1 }], sell: [{ kind: "change", lookback: 5, op: "below", value: -1 }] } };
+  assert.equal(decide(candles(120, (i) => 100 + i), custom).want, "long");
+  assert.equal(decide(candles(120, (i) => 300 - i), custom).want, "flat");
+});

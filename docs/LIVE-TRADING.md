@@ -31,7 +31,7 @@ Checked in November 2026 from public sources (listed at the end). Spot trading o
   - `dry-run` (default): real prices, simulated money. Nothing reaches the exchange. No keys needed.
   - `testnet`: the exchange's play-money environment with a separate testnet key (Binance, Bybit, OKX).
   - `live`: real orders with real money. Requires the confirmation phrase below.
-- **Strategy:** the same rules as Mikuro's Test page (EMA crossover, RSI, Bollinger, Donchian), decided on **closed candles only**. It holds either cash or one position in one coin; no leverage, no futures, no short selling.
+- **Strategy:** the same rules as Mikuro's Test page (EMA crossover, RSI, Bollinger, Donchian, or **your own rule** from the rule builder: press **Copy for Mikuro Bot** and paste it over the `"strategy"` line in `config.json`), decided on **closed candles only**. It holds either cash or one position in one coin; no leverage, no futures, no short selling.
 - **It only sells coins it bought.** Coins you already had in the account are never touched.
 - **One decision per candle**, with a client order id per candle, so a crash or retry cannot double-send an order.
 
