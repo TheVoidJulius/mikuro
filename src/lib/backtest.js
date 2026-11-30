@@ -101,6 +101,7 @@
     rsi: "RSI 14 mean reversion",
     bollinger: "Bollinger 20/2 reversion",
     donchian: "Donchian 20/10 breakout",
+    custom: "My own rule",
   });
 
   // Default parameters per rule, and the grid the parameter sweep explores (x = columns, y = rows).
@@ -109,7 +110,97 @@
     rsi: { defaults: { buyBelow: 30, sellAbove: 55 }, x: { key: "buyBelow", label: "Buy when RSI below", values: [20, 25, 30, 35, 40] }, y: { key: "sellAbove", label: "Sell when RSI above", values: [50, 55, 60, 65, 70] } },
     bollinger: { defaults: { period: 20, width: 2 }, x: { key: "period", label: "Band period", values: [10, 15, 20, 30, 40] }, y: { key: "width", label: "Band width (σ)", values: [1.5, 2, 2.5, 3] } },
     donchian: { defaults: { entry: 20, exit: 10 }, x: { key: "entry", label: "Breakout lookback", values: [10, 20, 30, 40, 55] }, y: { key: "exit", label: "Exit lookback", values: [5, 10, 15, 20] } },
+    // A rule built from blocks: buy when ALL buy blocks are true, sell when ANY sell block is true.
+    custom: { defaults: { buy: [{ kind: "rsi", period: 14, op: "below", value: 30 }], sell: [{ kind: "rsi", period: 14, op: "above", value: 55 }] } },
   });
+
+  // Blocks the rule builder can use, with their allowed numbers.
+  const BLOCKS = Object.freeze({
+    rsi: { label: "RSI", fields: { period: [2, 100], value: [1, 99] } },
+    price_vs_ma: { label: "Price vs its average", fields: { period: [2, 300] } },
+    ma_cross: { label: "Fast average vs slow average", fields: { fast: [2, 200], slow: [3, 400] } },
+    change: { label: "Price change over time", fields: { lookback: [1, 500], value: [-90, 500] } },
+    take_profit: { label: "Take profit", fields: { value: [0.1, 1000] }, sellOnly: true },
+    stop_loss: { label: "Stop loss", fields: { value: [0.1, 99] }, sellOnly: true },
+  });
+
+  /** Throws a plain-words error unless params is a valid block rule. Returns a clean copy. */
+  function validateCustomRule(params) {
+    const clean = { buy: [], sell: [] };
+    for (const side of ["buy", "sell"]) {
+      const list = params?.[side];
+      if (!Array.isArray(list) || !list.length) throw new Error(`Add at least one ${side} block.`);
+      if (list.length > 6) throw new Error(`Use at most 6 ${side} blocks.`);
+      for (const block of list) {
+        const spec = BLOCKS[block?.kind];
+        if (!spec) throw new Error("One of the blocks isn't a type Mikuro knows.");
+        if (spec.sellOnly && side === "buy") throw new Error(`${spec.label} only makes sense as a sell block.`);
+        const copy = { kind: block.kind };
+        if (!spec.sellOnly) {
+          if (!["above", "below"].includes(block.op)) throw new Error(`${spec.label}: choose above or below.`);
+          copy.op = block.op;
+        }
+        for (const [field, [min, max]] of Object.entries(spec.fields)) {
+          const value = Number(block[field]);
+          if (!Number.isFinite(value) || value < min || value > max) throw new Error(`${spec.label}: ${field} must be between ${min} and ${max}.`);
+          copy[field] = value;
+        }
+        if (block.kind === "ma_cross" && copy.fast >= copy.slow) throw new Error("The fast average must be shorter than the slow one.");
+        if (block.kind === "price_vs_ma") copy.ma = block.ma === "sma" ? "sma" : "ema";
+        clean[side].push(copy);
+      }
+    }
+    return clean;
+  }
+
+  /** Signals for a block rule. Reads only candles up to and including each decision index. */
+  function customSignals(candles, startIndex, rawParams) {
+    const params = validateCustomRule(rawParams);
+    const closes = candles.map((candle) => candle.close);
+    const last = candles.length - 1;
+    const signals = Array(candles.length).fill(0);
+    const cache = new Map();
+    const series = (key, build) => {
+      if (!cache.has(key)) cache.set(key, build());
+      return cache.get(key);
+    };
+    const smaAt = (period, index) => (index >= period - 1 ? simpleAverage(closes, index, period) : null);
+    const compare = (left, op, right) => (left === null || right === null || !Number.isFinite(left) || !Number.isFinite(right) ? null : op === "above" ? left > right : left < right);
+    let entry = null;
+    const check = (block, index) => {
+      switch (block.kind) {
+        case "rsi": return compare(series(`rsi${block.period}`, () => relativeStrength(closes, block.period))[index], block.op, block.value);
+        case "price_vs_ma": {
+          const average = block.ma === "sma" ? smaAt(block.period, index) : (index >= block.period - 1 ? series(`ema${block.period}`, () => exponentialAverage(closes, block.period))[index] : null);
+          return compare(closes[index], block.op, average);
+        }
+        case "ma_cross": {
+          if (index < block.slow - 1) return null;
+          const fast = series(`ema${block.fast}`, () => exponentialAverage(closes, block.fast))[index];
+          const slow = series(`ema${block.slow}`, () => exponentialAverage(closes, block.slow))[index];
+          return compare(fast, block.op, slow);
+        }
+        case "change": return index >= block.lookback ? compare((closes[index] / closes[index - block.lookback] - 1) * 100, block.op, block.value) : null;
+        case "take_profit": return entry !== null && closes[index] >= entry * (1 + block.value / 100);
+        case "stop_loss": return entry !== null && closes[index] <= entry * (1 - block.value / 100);
+        default: return null;
+      }
+    };
+    let holding = false;
+    for (let index = startIndex; index < last; index += 1) {
+      if (!holding) {
+        if (params.buy.every((block) => check(block, index) === true)) {
+          holding = true;
+          entry = closes[index];
+        }
+      } else if (params.sell.some((block) => check(block, index) === true)) {
+        holding = false;
+        entry = null;
+      }
+      signals[index] = Number(holding);
+    }
+    return signals;
+  }
 
   function simpleAverage(values, index, period) {
     let sum = 0;
@@ -140,6 +231,7 @@
   // the next candle and only reads data up to and including candle `index`.
   function ruleSignals(rule, candles, startIndex, overrides = {}) {
     if (!Object.hasOwn(RULE_PARAMS, rule)) throw new Error("Choose a supported rule strategy.");
+    if (rule === "custom") return customSignals(candles, startIndex, Object.keys(overrides || {}).length ? overrides : RULE_PARAMS.custom.defaults);
     const params = { ...RULE_PARAMS[rule].defaults, ...overrides };
     const closes = candles.map((candle) => candle.close);
     const signals = Array(candles.length).fill(0);
@@ -430,6 +522,7 @@
     validateCandles(candles, settings);
     const rule = settings.rule || "ema";
     const grid = RULE_PARAMS[rule];
+    if (!grid.x) throw new Error("The settings sweep works with the built-in ideas. For your own rule, change its numbers and test again.");
     const splitIndex = Math.floor(candles.length * 70 / 100);
     if (splitIndex - SWEEP_WARMUP < 20) throw new Error("Not enough training history for a parameter sweep.");
     const trainCandles = candles.slice(0, splitIndex + 1);
@@ -495,6 +588,8 @@
     trainMlModel,
     predictMlProbability,
     ruleSignals,
+    validateCustomRule,
+    blocks: BLOCKS,
     sweep,
     rules: RULES,
     ruleParams: RULE_PARAMS,

@@ -180,7 +180,8 @@ test("rejects unknown rule strategies", () => {
 
 test("parameter sweep scores every grid cell and agrees with a normal backtest at the defaults", () => {
   const candles = makeCandles();
-  for (const rule of Object.keys(globalThis.MikuroBacktest.rules)) {
+  const sweepable = Object.keys(globalThis.MikuroBacktest.rules).filter((rule) => globalThis.MikuroBacktest.ruleParams[rule].x);
+  for (const rule of sweepable) {
     const result = globalThis.MikuroBacktest.sweep(candles, { ...settings, rule });
     const grid = globalThis.MikuroBacktest.ruleParams[rule];
 
@@ -204,4 +205,52 @@ test("sweep skips impossible combinations", () => {
   const impossible = result.cells.filter((cell) => !cell.valid);
   assert(impossible.length > 0);
   assert(impossible.every((cell) => cell.x >= cell.y));
+});
+
+const B = () => globalThis.MikuroBacktest;
+
+test("a block rule can rebuild the built-in RSI dip rule exactly", () => {
+  const candles = makeCandles();
+  const builtIn = B().ruleSignals("rsi", candles, 30);
+  const custom = B().ruleSignals("custom", candles, 30, {
+    buy: [{ kind: "rsi", period: 14, op: "below", value: 30 }],
+    sell: [{ kind: "rsi", period: 14, op: "above", value: 55 }],
+  });
+  assert.deepEqual(custom, builtIn);
+});
+
+test("a block rule can rebuild the EMA trend rule once both averages exist", () => {
+  const candles = makeCandles();
+  const builtIn = B().ruleSignals("ema", candles, 30);
+  const custom = B().ruleSignals("custom", candles, 30, {
+    buy: [{ kind: "ma_cross", fast: 12, slow: 26, op: "above" }],
+    sell: [{ kind: "ma_cross", fast: 12, slow: 26, op: "below" }],
+  });
+  assert.deepEqual(custom.slice(30, -1), builtIn.slice(30, -1));
+});
+
+test("take profit and stop loss close a position at the right moves", () => {
+  const prices = [100, 100, 100, 100, 112, 112, 100, 100, 85, 85];
+  const candles = prices.map((close, index) => ({ time: index, open: close, high: close, low: close, close }));
+  const signals = B().ruleSignals("custom", candles, 0, {
+    buy: [{ kind: "change", lookback: 1, op: "below", value: 1 }],
+    sell: [{ kind: "take_profit", value: 10 }, { kind: "stop_loss", value: 10 }],
+  });
+  // Buys at 1 (needs one candle of history), takes profit at 4 (+12%), buys at 5 (112),
+  // stops out at 6 (100 is >10% below 112), buys at 7, stops out at 8 (85 is >10% below 100).
+  assert.deepEqual(signals, [0, 1, 1, 1, 0, 1, 0, 1, 0, 0]);
+});
+
+test("block rules are validated with plain-words errors", () => {
+  assert.throws(() => B().validateCustomRule({ buy: [], sell: [{ kind: "stop_loss", value: 5 }] }), /at least one buy block/);
+  assert.throws(() => B().validateCustomRule({ buy: [{ kind: "take_profit", value: 5 }], sell: [{ kind: "stop_loss", value: 5 }] }), /only makes sense as a sell block/);
+  assert.throws(() => B().validateCustomRule({ buy: [{ kind: "rsi", period: 14, op: "sideways", value: 30 }], sell: [{ kind: "stop_loss", value: 5 }] }), /above or below/);
+  assert.throws(() => B().validateCustomRule({ buy: [{ kind: "ma_cross", fast: 50, slow: 20, op: "above" }], sell: [{ kind: "stop_loss", value: 5 }] }), /fast average must be shorter/);
+  assert.throws(() => B().validateCustomRule({ buy: [{ kind: "magic" }], sell: [{ kind: "stop_loss", value: 5 }] }), /isn't a type/);
+  assert.throws(() => B().sweep(makeCandles(), { ...settings, rule: "custom" }), /built-in ideas/);
+});
+
+test("a block rule runs through a full backtest like any other rule", () => {
+  const result = B().run(makeCandles(), { ...settings, rule: "custom" });
+  assert(Number.isFinite(result.ema.totalReturnPct));
 });
