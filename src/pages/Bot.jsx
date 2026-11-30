@@ -176,19 +176,22 @@ export default function Bot() {
                 <li>Install <a href="https://nodejs.org" target="_blank" rel="noreferrer">Node.js</a> (version 20 or newer) and download Mikuro from GitHub.</li>
                 <li>In the <code>bot</code> folder, copy <code>config.example.json</code> to <code>config.json</code>. It starts in <b>dry run</b> with simulated money.</li>
                 <li>For testnet or live, copy <code>.env.example</code> to <code>.env</code> and paste an API key with <b>trading only, no withdrawals</b>.</li>
-                <li>Run <code>npm install</code> then <code>npm start</code>. It prints an address and a token.</li>
+                <li>Run <code>npm install</code> then <code>npm start</code>.</li>
               </ol>
               <p className="hint">Your keys stay in that .env file on your computer. Mikuro's website never sees them.</p>
             </li>
             <li className="step">
-              <h2><span className="step-no">3</span>Connect this page to your bot</h2>
+              <h2><span className="step-no">3</span>Watch and control it</h2>
+              <p>Your bot has its own dashboard, served from your computer, with Pause, Resume and the Kill switch.</p>
+              <a className="btn btn-primary" href="http://127.0.0.1:8787/" target="_blank" rel="noreferrer">Open my bot's dashboard</a>
+              <p className="hint">Or connect this page with the address and token the bot printed. Some browsers block websites from talking to your own computer; if this doesn't connect, use the dashboard instead.</p>
               <form className="connect-form" onSubmit={connect}>
                 <label>Bot address<input name="url" defaultValue={connection.url} required /></label>
                 <label>Token<input name="token" defaultValue={connection.token} required placeholder="Paste the token the bot printed" autoComplete="off" /></label>
                 <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Connecting…" : "Connect"}</button>
               </form>
               {error && <p className="warn">{error}</p>}
-              <p className="hint">Your browser may ask to let this site reach devices on your network. Allow it so the page can talk to the bot on this computer.</p>
+
             </li>
           </ol>
           <p className="hint risk-note">Trading can lose money, including all of the money you give the bot. Past results from tests don't promise future profits. In India, crypto profits are taxed at 30% with 1% TDS on sales. Mikuro is a tool, not financial advice.</p>

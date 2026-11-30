@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mikuro Bot</title>
+<link rel="icon" href="https://mikuro.vercel.app/favicon.svg" />
+<style>
+  :root { color-scheme: dark; --bg: #09070c; --panel: #17121d; --panel-2: #221a2b; --line: #3a2e46; --text: #f6f0f8; --muted: #b9aec2; --pink: #ff2e88; --yellow: #ffc72c; --purple: #a879f2; --up: #3ddc84; --down: #ff5a6e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--purple); color: var(--text); font: 500 16px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .frame { max-width: 1100px; margin: 18px auto; padding: 24px clamp(16px, 4vw, 40px) 40px; background: var(--bg); border-radius: 28px; display: grid; gap: 18px; }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header img { height: 120px; filter: drop-shadow(2px 0 0 #f6f0f8) drop-shadow(-2px 0 0 #f6f0f8) drop-shadow(0 2px 0 #f6f0f8) drop-shadow(0 -2px 0 #f6f0f8); }
+  h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.4rem); line-height: 1; font-weight: 900; letter-spacing: -0.02em; }
+  .bubble { flex: 1 1 260px; max-width: 46ch; padding: 14px 18px; border-radius: 20px; background: var(--text); color: var(--bg); font-weight: 700; }
+  .mode { display: inline-block; padding: 4px 14px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 900; }
+  .mode.live { background: var(--down); color: #fff; }
+  .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; padding: 22px; border-radius: 24px; background: var(--panel-2); border: 3px solid var(--line); }
+  .hero.live { border-color: var(--down); }
+  .big { margin: 8px 0 0; font-size: clamp(2.2rem, 7vw, 3.6rem); font-weight: 900; line-height: 1; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+  .facts div { padding: 10px 12px; border-radius: 14px; background: var(--bg); }
+  dt { color: var(--muted); font-size: 0.85rem; } dd { margin: 2px 0 0; font-weight: 900; }
+  .actions { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; }
+  button { min-height: 46px; padding: 10px 22px; border: 2px solid var(--text); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-weight: 900; cursor: pointer; }
+  button.primary { background: var(--pink); border-color: var(--pink); color: #18060f; }
+  button.danger { border-color: var(--down); color: var(--down); }
+  button:disabled { opacity: 0.5; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { padding: 20px; border-radius: 22px; background: var(--panel); }
+  .panel h2 { margin: 0 0 10px; font-size: 1.2rem; }
+  .wide { grid-column: 1 / -1; }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  ul, ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .limits li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .orders li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--bg); }
+  .side { padding: 4px 10px; border-radius: 999px; font-weight: 900; }
+  .buy .side { color: var(--up); background: rgb(61 220 132 / 0.15); } .sell .side { color: var(--down); background: rgb(255 90 110 / 0.15); }
+  @media (max-width: 720px) { .frame { margin: 0; border-radius: 0; } .hero, .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="frame">
+  <header>
+    <img id="cat" src="https://mikuro.vercel.app/mikuro/dark/laptop.webp" alt="Mikuro" />
+    <div>
+      <h1>Mikuro Bot</h1>
+      <p class="muted">Running on this computer · <a href="https://mikuro.vercel.app" style="color: var(--pink)">mikuro.vercel.app</a></p>
+    </div>
+    <p class="bubble" id="say">Connecting to the bot…</p>
+  </header>
+  <section class="hero" id="hero">
+    <div>
+      <span class="mode" id="mode">…</span>
+      <p class="muted" id="modeNote"></p>
+      <p class="big" id="equity">…</p>
+      <p id="profit"></p>
+    </div>
+    <dl class="facts">
+      <div><dt>Exchange</dt><dd id="market">…</dd></div>
+      <div><dt>Holding</dt><dd id="holding">…</dd></div>
+      <div><dt>Price</dt><dd id="price">…</dd></div>
+      <div><dt>Trades today</dt><dd id="trades">…</dd></div>
+    </dl>
+    <div class="actions">
+      <button id="pause">Pause</button>
+      <button id="resume" class="primary" hidden>Resume</button>
+      <button id="kill" class="danger">Kill switch</button>
+      <button id="reset" hidden>Reset</button>
+    </div>
+  </section>
+  <section class="grid">
+    <div class="panel"><h2>What I'm thinking</h2><p id="thought" style="margin:0;font-weight:700"></p><p class="muted" id="checked"></p></div>
+    <div class="panel"><h2>Safety limits</h2><ul class="limits" id="limits"></ul><p class="muted">Change limits in bot/config.json and restart the bot.</p></div>
+    <div class="panel wide"><h2>Orders</h2><ol class="orders" id="orders"></ol></div>
+  </section>
+</main>
+<script>
+  // Served by your own bot on 127.0.0.1; the token is filled in by the bot when it serves this page.
+  const TOKEN = "__CONTROL_TOKEN__";
+  const MODES = { "dry-run": ["Dry run", "Simulated money. No orders reach the exchange."], testnet: ["Testnet", "Exchange play money. Real orders, fake coins."], live: ["LIVE · real money", "Real orders with real money, within your limits."] };
+  const $ = (id) => document.getElementById(id);
+  const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 45 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+  const call = async (path, method = "GET") => {
+    const response = await fetch(path, { method, headers: { Authorization: `Bearer ${TOKEN}` } });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Error ${response.status}`);
+    return data;
+  };
+  function render(s) {
+    const quote = s.symbol.split("/")[1], base = s.symbol.split("/")[0];
+    $("mode").textContent = MODES[s.mode][0];
+    $("mode").className = `mode ${s.mode === "live" ? "live" : ""}`;
+    $("hero").className = `hero ${s.mode === "live" ? "live" : ""}`;
+    $("modeNote").textContent = MODES[s.mode][1];
+    $("equity").textContent = `${s.equity.toFixed(2)} ${quote}`;
+    $("profit").innerHTML = `<span class="${s.profit >= 0 ? "up" : "down"}">${s.profit >= 0 ? "Up" : "Down"} ${Math.abs(s.profit).toFixed(2)} since the start</span> · today ${s.todayProfit >= 0 ? "+" : "−"}${Math.abs(s.todayProfit).toFixed(2)}`;
+    $("market").textContent = `${s.exchange} · ${s.symbol}`;
+    $("holding").textContent = s.positionQty ? `${s.positionQty.toPrecision(4)} ${base}` : "Cash only";
+    $("price").textContent = s.lastPrice ? s.lastPrice.toLocaleString() : "—";
+    $("trades").textContent = `${s.tradesToday} of ${s.limits.maxTradesPerDay}`;
+    $("thought").textContent = s.lastDecision?.reason || "Waiting for enough candles…";
+    $("checked").textContent = `Strategy: ${s.strategy.rule} on ${s.timeframe} candles. Last check ${s.lastCheck?.at ? ago(s.lastCheck.at) : "—"}.`;
+    $("limits").innerHTML = [["Money the bot may use", `${s.limits.capitalQuote} ${quote}`], ["Biggest single buy", s.limits.maxOrderQuote], ["Stop for the day after losing", `${s.limits.maxDailyLossPct}%`], ["Stop for good after falling", `${s.limits.maxDrawdownPct}%`], ["Fees paid so far", s.feesPaid.toFixed(4)]]
+      .map(([label, value]) => `<li><span class="muted">${esc(label)}</span><b>${esc(value)}</b></li>`).join("");
+    $("orders").innerHTML = s.orders.length ? s.orders.map((o) => `<li class="${o.side}"><span class="side">${o.side === "buy" ? "Bought" : "Sold"}</span><span><b>${Number(o.amount).toPrecision(4)} at ${Number(o.price).toLocaleString()}</b><br><span class="muted">${o.simulated ? "Simulated fill" : `Order ${esc(o.id)}`}</span></span><span class="muted">${ago(o.time)}</span></li>`).join("")
+      : `<li class="muted">No orders yet. I only trade when my strategy changes its mind, at most once per candle.</li>`;
+    $("pause").hidden = s.paused || s.halted;
+    $("resume").hidden = !s.paused || s.halted;
+    $("kill").hidden = s.halted;
+    $("reset").hidden = !s.halted || s.positionQty > 0;
+    const pose = s.halted ? "angry" : s.paused ? "sleep" : s.mode === "live" ? "shocked" : s.mode === "testnet" ? "cool" : "laptop";
+    $("cat").src = `https://mikuro.vercel.app/mikuro/dark/${pose}.webp`;
+    $("say").textContent = s.halted ? `I've stopped: ${s.haltReason}` : s.paused ? "Paused. I won't place any orders until you resume." : s.lastCheck?.message || "Watching the market.";
+  }
+  async function refresh() {
+    try { render(await call("/status")); } catch (error) { $("say").textContent = `Can't reach the bot: ${error.message}`; }
+  }
+  async function command(path, question) {
+    if (question && !confirm(question)) return;
+    try { render(await call(path, "POST")); } catch (error) { alert(error.message); }
+  }
+  $("pause").onclick = () => command("/pause");
+  $("resume").onclick = () => command("/resume");
+  $("kill").onclick = () => command("/kill", "Kill switch: stop the bot and sell the coins it bought? It won't trade again until you reset it.");
+  $("reset").onclick = () => command("/reset", "Reset the bot? Its counters and history start fresh.");
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>

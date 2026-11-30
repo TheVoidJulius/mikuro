@@ -1,6 +1,6 @@
 # Mikuro Bot: live and automatic trading
 
-Mikuro Bot is a small program you run **on your own computer**. It connects to **your own exchange account** with **your own API key**, follows one of Mikuro's tested strategies, and places spot orders automatically within hard safety limits. The Mikuro website only shows its status and gives you Pause, Resume and Kill buttons; it never sees your keys and never places orders itself.
+Mikuro Bot is a small program you run **on your own computer**. It connects to **your own exchange account** with **your own API key**, follows one of Mikuro's tested strategies, and places spot orders automatically within hard safety limits. You watch and control it from its own dashboard at http://127.0.0.1:8787 (or the Bot page on the website). Your keys never leave your computer, and the website never places orders itself.
 
 It is free: there is no Mikuro account, subscription or server involved. You pay only your exchange's normal trading fees.
 
@@ -67,8 +67,8 @@ The limits have minimums and maximums in code, so a typo cannot switch them off.
    npm start
    ```
 
-   It prints an address (`http://127.0.0.1:8787`) and a token.
-6. **Connect the website:** open the **Bot** page on [mikuro.vercel.app](https://mikuro.vercel.app/#/bot), paste the address and token, and press Connect. Your browser may ask to let the site reach devices on your local network; allow it.
+6. **Open your bot's dashboard** at [http://127.0.0.1:8787](http://127.0.0.1:8787). It is served by the bot on your own computer and shows its money, position, reasoning, orders and limits, with Pause, Resume and Kill buttons.
+   You can also connect the **Bot** page on [mikuro.vercel.app](https://mikuro.vercel.app/#/bot) using the address and token the bot prints, but newer browsers may block websites from reaching your own computer; the dashboard always works.
 
 ## Going to testnet, then live
 
@@ -89,7 +89,7 @@ The bot checks the market every `checkEverySeconds` (default 60) but only acts w
 
 - **"Your keys were rejected"**: the key, secret or passphrase is wrong, belongs to the other environment (testnet vs live), or lacks spot-trading permission.
 - **"has no testnet in CCXT"**: that exchange has no play-money environment here; use `dry-run`.
-- **The Bot page says it can't reach the bot**: make sure `npm start` is still running on the same computer, the address matches, and you allowed local-network access in the browser.
+- **The Bot page says it can't reach the bot**: use the dashboard at http://127.0.0.1:8787 instead (browsers increasingly block public websites from reaching your own computer). Make sure `npm start` is still running.
 - **"Not enough USDT for a buy"**: the account's free balance is below the exchange's minimum order, or below `maxOrderQuote`.
 
 ## Sources (availability)

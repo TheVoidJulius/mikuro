@@ -203,7 +203,14 @@ function status() {
   };
 }
 
+const port = Number(env.MIKURO_BOT_PORT || 8787);
+// Only answer requests addressed to this computer by name, which blocks DNS-rebinding tricks
+// where a website points its own domain at 127.0.0.1 to read the dashboard and its token.
+const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+const dashboard = readFileSync(join(HERE, "dashboard.html"), "utf8").replace("__CONTROL_TOKEN__", controlToken);
+
 const server = createServer(async (req, res) => {
+  if (!allowedHosts.has(req.headers.host)) return res.writeHead(421, { "Content-Type": "text/plain" }).end("Wrong host.");
   const origin = req.headers.origin;
   if (origin && allowedOrigins.has(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
@@ -214,10 +221,15 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "OPTIONS") return res.writeHead(204).end();
   const send = (code, body) => res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(body));
-  if (origin && !allowedOrigins.has(origin)) return send(403, { error: "This site is not allowed to control the bot." });
+  const own = origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
+  if (origin && !own && !allowedOrigins.has(origin)) return send(403, { error: "This site is not allowed to control the bot." });
+  const path = new URL(req.url, "http://localhost").pathname;
+  if (req.method === "GET" && path === "/") {
+    // The bot's own dashboard. Same origin as the API, so browsers never block it.
+    return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'self'; img-src 'self' https://mikuro.vercel.app; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(dashboard);
+  }
   if (req.headers.authorization !== `Bearer ${controlToken}`) return send(401, { error: "Wrong or missing control token." });
 
-  const path = new URL(req.url, "http://localhost").pathname;
   if (req.method === "GET" && path === "/status") return send(200, status());
   if (req.method === "POST" && path === "/pause") { state.paused = true; save(); log("Paused from the Bot page."); return send(200, status()); }
   if (req.method === "POST" && path === "/resume") { state.paused = false; save(); log("Resumed from the Bot page."); return send(200, status()); }
@@ -240,7 +252,6 @@ const server = createServer(async (req, res) => {
 });
 
 // ---------- start ----------
-const port = Number(env.MIKURO_BOT_PORT || 8787);
 try {
   await exchange.loadMarkets();
   market = exchange.market(config.symbol);
@@ -260,7 +271,8 @@ server.listen(port, "127.0.0.1", () => {
   console.log(`\n  Mikuro Bot ${VERSION} · ${banner}`);
   console.log(`  ${config.exchange} ${config.symbol} · ${config.strategy.rule} on ${config.timeframe} candles · checks every ${config.checkEverySeconds}s`);
   console.log(`  Limits: ${config.limits.capitalQuote} capital, ${config.limits.maxOrderQuote} max order, ${config.limits.maxDailyLossPct}% daily loss, ${config.limits.maxDrawdownPct}% drawdown`);
-  console.log(`\n  Control it from the Bot page: address http://127.0.0.1:${port}  token ${controlToken}\n`);
+  console.log(`\n  Dashboard: open http://127.0.0.1:${port} in your browser`);
+  console.log(`  (Or connect the Bot page on mikuro.vercel.app with address http://127.0.0.1:${port} and token ${controlToken})\n`);
 });
 await check();
 const timer = setInterval(check, config.checkEverySeconds * 1000);
