@@ -1,0 +1,20 @@
+{
+  "mode": "dry-run",
+  "exchange": "binance",
+  "symbol": "BTC/USDT",
+  "timeframe": "1h",
+  "strategy": { "rule": "ema", "params": {} },
+  "checkEverySeconds": 60,
+  "limits": {
+    "capitalQuote": 100,
+    "maxOrderQuote": 25,
+    "maxDailyLossPct": 3,
+    "maxDrawdownPct": 10,
+    "maxTradesPerDay": 6,
+    "maxSpreadPct": 0.3,
+    "maxPriceJumpPct": 3,
+    "maxTickerAgeSeconds": 60
+  },
+  "liveConfirmation": "",
+  "allowedOrigins": ["https://mikuro.vercel.app", "http://localhost:5173"]
+}

@@ -7,6 +7,7 @@ export const PAGES = [
   { id: "prices", label: "Prices", hint: "Coins and alerts" },
   { id: "test", label: "Test", hint: "Try an idea on history" },
   { id: "practice", label: "Practice", hint: "Pretend-money bot" },
+  { id: "bot", label: "Bot", hint: "Your auto-trading bot" },
 ];
 
 const ICONS = {
@@ -14,6 +15,7 @@ const ICONS = {
   prices: <path d="M4 18 9.5 12l3.5 3.5L20 8m0 0h-4.5M20 8v4.5" />,
   test: <path d="M9 4h6M10 4v5.2L5.3 17.6A2.3 2.3 0 0 0 7.3 21h9.4a2.3 2.3 0 0 0 2-3.4L14 9.2V4M7.5 15h9" />,
   practice: <path d="M12 4a8 8 0 1 0 8 8M12 8v4l2.5 2.5M16 4h4v4" />,
+  bot: <path d="M8 8h8a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3zM12 8V4m-2 0h4M9.5 13h.01M14.5 13h.01M2 13v2m20-2v2" />,
 };
 
 export function NavIcon({ id }) {

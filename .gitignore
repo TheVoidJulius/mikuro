@@ -7,3 +7,7 @@ coverage/
 !.env.example
 .claude/
 design/reference-*
+bot/.env
+bot/config.json
+bot/data/
+bot/node_modules/

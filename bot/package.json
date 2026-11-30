@@ -1,0 +1,14 @@
+{
+  "name": "mikuro-bot",
+  "private": true,
+  "description": "Mikuro's auto-trading bot. Runs on your own computer with your own exchange keys.",
+  "type": "module",
+  "scripts": {
+    "start": "node mikuro-bot.mjs",
+    "test": "node --test core.test.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "ccxt": "4.5.94"
+  }
+}

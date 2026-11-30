@@ -6,6 +6,7 @@ import Home from "./pages/Home.jsx";
 import Prices from "./pages/Prices.jsx";
 import Test from "./pages/Test.jsx";
 import Practice from "./pages/Practice.jsx";
+import Bot from "./pages/Bot.jsx";
 
 // Hash routes like #/prices/ETH-USD keep every page linkable without a server router.
 function readRoute() {
@@ -36,7 +37,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const titles = { home: "Mikuro", prices: "Prices · Mikuro", test: "Test an idea · Mikuro", practice: "Practice · Mikuro" };
+    const titles = { home: "Mikuro", prices: "Prices · Mikuro", test: "Test an idea · Mikuro", practice: "Practice · Mikuro", bot: "Auto bot · Mikuro" };
     document.title = titles[route.page];
   }, [route.page]);
 
@@ -51,9 +52,10 @@ export default function App() {
           {route.page === "prices" && <Prices go={go} productParam={route.param} />}
           {route.page === "test" && <Test go={go} />}
           {route.page === "practice" && <Practice go={go} />}
+          {route.page === "bot" && <Bot />}
         </main>
         <footer className="footer">
-          <p>Mikuro uses real Coinbase prices and pretend money. Nothing here places real orders or gives financial advice.</p>
+          <p>The website uses real Coinbase prices and pretend money, and never places orders itself. Real trades only happen through the optional Mikuro Bot, on your own computer with your own keys. Not financial advice.</p>
           <a href="https://github.com/TheVoidJulius/mikuro" target="_blank" rel="noreferrer">Source on GitHub</a>
         </footer>
       </div>

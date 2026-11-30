@@ -20,6 +20,10 @@ Mikuro is a cat who helps you learn trading: check live crypto prices, test trad
 
 Mascot art lives in `design/` (the two character sheets); `python design/cut_mascot.py` cuts the poses into `public/mikuro/`.
 
+## Auto-trading bot (optional)
+
+**Mikuro Bot** (`bot/`) trades automatically on your own exchange account (Binance, Bybit, KuCoin, OKX, Coinbase or Kraken via [CCXT](https://github.com/ccxt/ccxt)), from your own computer, with your own API key. It starts in dry run, can use exchange testnets, and only trades real money after an explicit confirmation, always inside hard limits (max order, daily loss, drawdown, trades per day, kill switch). The **Bot** page shows its status and controls it. Setup, safety and which exchanges work in which countries: **[docs/LIVE-TRADING.md](docs/LIVE-TRADING.md)**.
+
 ## Run locally
 
 Built with React and Vite. From the project folder:

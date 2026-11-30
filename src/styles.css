@@ -372,6 +372,27 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
 .inline-empty { display: grid; justify-items: center; gap: 10px; }
 .inline-empty p { margin: 0; font-weight: 700; }
 
+/* ---------- auto bot ---------- */
+.bot-hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px 28px; padding: 26px; border-radius: 26px; background: var(--panel-2); border: 3px solid var(--line); }
+.bot-hero.bot-testnet { border-color: var(--accent-3); }
+.bot-hero.bot-live { border-color: var(--down); background: color-mix(in srgb, var(--down) 10%, var(--panel)); }
+.bot-hero .big-number small { font-size: 0.4em; }
+.bot-hero .hint { margin: 0 0 10px; }
+.bot-mode { display: inline-block; margin: 0 0 6px; padding: 4px 14px; border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 900; }
+.bot-live .bot-mode { background: var(--down); color: #fff; }
+.bot-hero .account-facts div { background: var(--bg); }
+.bot-thought { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.limits { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.limits li { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.limits span { color: var(--muted); }
+.exchange-table td, .exchange-table th { white-space: normal; text-align: left; vertical-align: top; }
+.setup-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.setup-steps code, .hint code { padding: 1px 6px; border-radius: 6px; background: var(--bg); font-size: 0.92em; }
+.connect-form { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 12px; align-items: end; }
+.connect-form label { display: grid; gap: 6px; font-weight: 700; color: var(--muted); font-size: 0.92rem; }
+.connect-form input { height: 48px; border: 2px solid var(--line); border-radius: 12px; background: var(--bg); padding: 0 12px; color: var(--text); font-weight: 700; min-width: 0; }
+.risk-note { max-width: 80ch; }
+
 /* ---------- charts ---------- */
 .line-chart { position: relative; width: 100%; touch-action: pan-y; }
 .line-chart svg { display: block; cursor: crosshair; }
@@ -430,6 +451,7 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
   .idea-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-grid { grid-template-columns: 1fr; }
   .topnav a { padding: 9px 12px; }
+  .brand-word { display: none; }
 }
 
 @media (max-width: 760px) {
@@ -458,13 +480,15 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
   .idea .mascot { grid-row: span 2; }
   .idea .mascot-img { height: 64px; }
   .score-row, .fold-grid { grid-template-columns: 1fr; }
-  .account-hero { grid-template-columns: 1fr; padding: 20px; }
+  .account-hero, .bot-hero { grid-template-columns: 1fr; padding: 20px; }
+  .connect-form { grid-template-columns: 1fr; }
+  .bottomnav a { font-size: 0.72rem; }
   .alert-sentence { font-size: 1rem; }
   .toasts { left: 12px; right: 12px; width: auto; bottom: calc(86px + env(safe-area-inset-bottom)); }
   .footer { padding-bottom: 12px; }
   .bottomnav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(5, 1fr);
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
     background: var(--bg); border-top: 2px solid var(--line);
   }
