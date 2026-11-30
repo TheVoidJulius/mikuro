@@ -1,6 +1,7 @@
 import { connectFeed, disconnectFeed, openTour, setTheme, useStore } from "../store.js";
 import { percent, price, tone } from "../lib/format.js";
 import { posePath } from "./Mascot.jsx";
+import Account from "./Account.jsx";
 
 export const PAGES = [
   { id: "home", label: "Home", hint: "What's happening" },
@@ -81,6 +82,7 @@ export function TopBar({ route, go }) {
         <span data-tour="live"><LivePill /></span>
         <button className="icon-btn" onClick={openTour} aria-label="Show me around" title="Show me around">?</button>
         <ThemeSwitch />
+        <Account />
       </div>
     </header>
   );

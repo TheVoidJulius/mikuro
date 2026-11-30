@@ -8,6 +8,9 @@ import "@fontsource/zen-kaku-gothic-new/latin-700.css";
 import "@fontsource/zen-kaku-gothic-new/latin-900.css";
 import "./styles.css";
 import App from "./App.jsx";
+import { initSync } from "./sync.js";
+
+initSync();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

@@ -372,6 +372,24 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
 .inline-empty { display: grid; justify-items: center; gap: 10px; }
 .inline-empty p { margin: 0; font-weight: 700; }
 
+/* ---------- account ---------- */
+.account-btn { position: relative; height: 40px; min-width: 40px; padding: 0 16px; border: 2px solid var(--text); border-radius: 999px; background: var(--text); color: var(--bg); font-weight: 900; cursor: pointer; white-space: nowrap; }
+.account-btn.is-in { padding: 0; width: 40px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.account-initial { font-family: "Dela Gothic One", sans-serif; font-size: 1.05rem; }
+.sync-dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--bg); background: var(--muted); }
+.sync-dot.is-ok { background: var(--up); }
+.sync-dot.is-busy { background: var(--accent-2); }
+.sync-dot.is-error { background: var(--down); }
+.modal { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / 0.6); }
+.modal-card { position: relative; display: grid; justify-items: center; gap: 10px; width: min(440px, 100%); padding: 26px 24px 22px; border-radius: 26px; background: var(--bg); text-align: center; box-shadow: var(--shadow); animation: bubble 0.25s ease-out both; }
+.modal-card h2 { font-family: "Dela Gothic One", sans-serif; font-weight: 400; font-size: 1.6rem; }
+.modal-card p { margin: 0; }
+.modal-close { position: absolute; top: 12px; right: 14px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--panel); font-size: 1.4rem; cursor: pointer; }
+.account-email { font-weight: 900; }
+.signin-form { display: grid; gap: 8px; width: 100%; margin-top: 6px; text-align: left; }
+.signin-form label { font-weight: 700; color: var(--muted); font-size: 0.9rem; }
+.signin-form input { height: 50px; border: 2px solid var(--line); border-radius: 14px; background: var(--panel); padding: 0 14px; color: var(--text); font-weight: 700; }
+
 /* ---------- auto bot ---------- */
 .bot-hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px 28px; padding: 26px; border-radius: 26px; background: var(--panel-2); border: 3px solid var(--line); }
 .bot-hero.bot-testnet { border-color: var(--accent-3); }
@@ -432,6 +450,13 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
 /* ---------- phone bottom bar ---------- */
 .bottomnav { display: none; }
 
+@media (max-width: 480px) {
+  /* Just the status dot on small phones; the label stays in aria-label and the tooltip. */
+  .live-pill { width: 38px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .live-dot { width: 12px; height: 12px; }
+  .brand-face { width: 36px; height: 36px; }
+}
+
 /* ---------- motion ---------- */
 @keyframes marquee { to { transform: translateX(-50%); } }
 @keyframes pulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--up) 0%, transparent); } }
@@ -461,6 +486,8 @@ tbody th small, td small { display: block; color: var(--muted); font-weight: 500
   .topnav { display: none; }
   .topbar-tools { margin-left: auto; }
   .live-pill { padding: 0 12px; height: 38px; }
+  .topbar-tools { gap: 6px; }
+  .account-btn { padding: 0 12px; }
   .page { padding: 20px 16px 32px; gap: 22px; }
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "word" "cat" "copy"; }
   .hero-kana { display: none; }
