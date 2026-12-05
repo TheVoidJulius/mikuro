@@ -226,6 +226,9 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (req.method === "GET" && path === "/") {
     // The bot's own dashboard. Same origin as the API, so browsers never block it.
+    // It embeds the control token, so another site must never be able to read it, even an
+    // allowed one: a cross-origin fetch of this page would hand that site the token.
+    if (origin && !own) return send(403, { error: "Open the dashboard directly in your browser." });
     return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Content-Security-Policy": "default-src 'self'; img-src 'self' https://mikuro.vercel.app; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" }).end(dashboard);
   }
   if (req.headers.authorization !== `Bearer ${controlToken}`) return send(401, { error: "Wrong or missing control token." });
