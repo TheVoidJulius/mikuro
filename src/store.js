@@ -373,11 +373,13 @@ function stepEngine() {
     const short = current.productId.split("-")[0];
     const verb = result.fill.side === "BUY" ? "bought" : "sold";
     log(result.fill.side === "BUY" ? "buy" : "sell", `Pretend ${verb} ${short}`, `${result.fill.quantity.toFixed(6)} ${short} at ${money(result.fill.price)}`);
-    toast(`I ${verb} some pretend ${short} at ${money(result.fill.price)}.`, { mood: result.fill.side === "BUY" ? "cool" : "proud" });
+    if (!current.halted) toast(`I ${verb} some pretend ${short} at ${money(result.fill.price)}.`, { mood: result.fill.side === "BUY" ? "cool" : "proud" });
     track("practiceTrade");
     const account = PaperEngine.summary(current, result.fill.price);
     if (current.trades.length >= 2 && account.totalPnl > 0 && !state.progress.earned["in-the-green"]) track("practiceGreen");
-  } else if (current.halted) {
+  }
+  // A safety limit that also sold the coins returns a fill; still say why practice stopped.
+  if (current.halted) {
     log("stop", "Practice stopped by a safety limit", current.haltReason);
     toast(`Safety stop: ${current.haltReason}`, { mood: "angry" });
   }
