@@ -155,6 +155,24 @@ async function check() {
   }
 }
 
+// Market checks and the kill switch talk to the exchange with awaits in between. Run them one at a
+// time so a slow check cannot overlap the next timer tick or a Kill press: overlapping runs could
+// read the same position and both send a sell, or buy just after the kill switch sold.
+let queue = Promise.resolve();
+function serial(task) {
+  const run = queue.then(task, task);
+  queue = run.catch(() => {});
+  return run;
+}
+let checkPending = false;
+function scheduleCheck() {
+  if (checkPending) return queue; // the previous check is still running; skip this tick
+  checkPending = true;
+  return serial(async () => {
+    try { await check(); } finally { checkPending = false; }
+  });
+}
+
 async function flatten(why) {
   if (state.positionQty <= 0 || !lastPrice) return;
   try {
@@ -238,7 +256,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && path === "/kill") {
     halt(state, "kill", "Kill switch pressed.");
     log("KILL SWITCH: no more orders. Selling the bot's coins.");
-    await flatten("kill switch");
+    await serial(() => flatten("kill switch"));
     save();
     return send(200, status());
   }
@@ -276,8 +294,8 @@ server.listen(port, "127.0.0.1", () => {
   console.log(`\n  Dashboard: open http://127.0.0.1:${port} in your browser`);
   console.log(`  (Or connect the Bot page on mikuro.vercel.app with address http://127.0.0.1:${port} and token ${controlToken})\n`);
 });
-await check();
-const timer = setInterval(check, config.checkEverySeconds * 1000);
+await scheduleCheck();
+const timer = setInterval(scheduleCheck, config.checkEverySeconds * 1000);
 process.on("SIGINT", () => {
   clearInterval(timer);
   save();
