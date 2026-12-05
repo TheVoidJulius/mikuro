@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ccxt from "ccxt";
 import {
-  applyFill, decide, equity, fillFromOrder, freshState, halt, planOrder, quoteProblem, riskBreach, rollDay, validateConfig,
+  CANDLE_HISTORY, applyFill, decide, equity, fillFromOrder, freshState, halt, planOrder, quoteProblem, riskBreach, rollDay, validateConfig,
 } from "./core.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -110,7 +110,7 @@ async function placeOrder(plan) {
 
 async function check() {
   try {
-    const candlesRaw = await exchange.fetchOHLCV(config.symbol, config.timeframe, undefined, 300);
+    const candlesRaw = await exchange.fetchOHLCV(config.symbol, config.timeframe, undefined, CANDLE_HISTORY);
     const now = Date.now();
     // Drop the candle that is still forming: decisions use closed candles only.
     const closed = candlesRaw

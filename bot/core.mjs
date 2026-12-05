@@ -23,6 +23,50 @@ const LIMIT_RANGES = {
   maxTickerAgeSeconds: [5, 300],
 };
 
+// Closed candles the bot asks the exchange for on each check (some exchanges cap a request at 300).
+export const CANDLE_HISTORY = 300;
+// The longest lookback a rule may use, leaving room for the candle still forming and a few
+// missing ones. A longer lookback never has enough data, so the rule would silently never trade.
+const MAX_LOOKBACK = CANDLE_HISTORY - 20;
+
+// Allowed settings for the built-in rules (same names as the website's settings sweep).
+const BUILT_IN_PARAMS = {
+  ema: { fast: [2, MAX_LOOKBACK], slow: [3, MAX_LOOKBACK] },
+  rsi: { buyBelow: [1, 99], sellAbove: [1, 99] },
+  bollinger: { period: [2, MAX_LOOKBACK], width: [0.1, 10] },
+  donchian: { entry: [1, MAX_LOOKBACK], exit: [1, MAX_LOOKBACK] },
+};
+const PERIOD_KEYS = new Set(["fast", "slow", "period", "entry", "exit", "lookback"]);
+
+function strategyProblems(strategy) {
+  const errors = [];
+  const params = strategy?.params ?? {};
+  if (typeof params !== "object" || Array.isArray(params)) return ["strategy.params must be an object."];
+  if (strategy.rule === "custom") {
+    let clean;
+    try { clean = Backtest.validateCustomRule(params); } catch (error) { return [`strategy.params: ${error.message}`]; }
+    for (const block of [...clean.buy, ...clean.sell]) {
+      for (const key of ["period", "slow", "lookback"]) {
+        if (block[key] > MAX_LOOKBACK) errors.push(`strategy.params: a ${block.kind} block looks back ${block[key]} candles, but the bot only fetches ${CANDLE_HISTORY}; use ${MAX_LOOKBACK} or less.`);
+      }
+    }
+    return errors;
+  }
+  const allowed = BUILT_IN_PARAMS[strategy.rule];
+  if (!allowed) return errors;
+  for (const [key, value] of Object.entries(params)) {
+    const range = allowed[key];
+    if (!range) { errors.push(`strategy.params.${key} is not a setting of the ${strategy.rule} rule (use ${Object.keys(allowed).join(", ")}).`); continue; }
+    if (typeof value !== "number" || !Number.isFinite(value) || value < range[0] || value > range[1] || (PERIOD_KEYS.has(key) && !Number.isInteger(value))) {
+      errors.push(`strategy.params.${key} must be a ${PERIOD_KEYS.has(key) ? "whole " : ""}number between ${range[0]} and ${range[1]}.`);
+    }
+  }
+  const merged = { ...Backtest.ruleParams[strategy.rule].defaults, ...params };
+  if (strategy.rule === "ema" && merged.fast >= merged.slow) errors.push("strategy.params: fast must be smaller than slow.");
+  if (strategy.rule === "rsi" && merged.buyBelow >= merged.sellAbove) errors.push("strategy.params: buyBelow must be smaller than sellAbove.");
+  return errors;
+}
+
 export function validateConfig(config, env = {}) {
   const errors = [];
   if (!MODES.includes(config.mode)) errors.push(`mode must be one of ${MODES.join(", ")}.`);
@@ -30,10 +74,8 @@ export function validateConfig(config, env = {}) {
   if (typeof config.symbol !== "string" || !/^[A-Z0-9]+\/[A-Z0-9]+$/.test(config.symbol)) errors.push('symbol must look like "BTC/USDT".');
   if (!TIMEFRAMES[config.timeframe]) errors.push(`timeframe must be one of ${Object.keys(TIMEFRAMES).join(", ")}.`);
   if (!Object.hasOwn(Backtest.rules, config.strategy?.rule)) errors.push(`strategy.rule must be one of ${Object.keys(Backtest.rules).join(", ")}.`);
-  if (config.strategy?.rule === "custom") {
-    // Rules pasted from the website's "Copy for Mikuro Bot" button.
-    try { Backtest.validateCustomRule(config.strategy.params); } catch (error) { errors.push(`strategy.params: ${error.message}`); }
-  }
+  // Custom rules are pasted from the website's "Copy for Mikuro Bot" button.
+  if (Object.hasOwn(Backtest.rules, config.strategy?.rule)) errors.push(...strategyProblems(config.strategy));
   const limits = config.limits || {};
   for (const [key, [min, max]] of Object.entries(LIMIT_RANGES)) {
     if (!Number.isFinite(limits[key]) || limits[key] < min || limits[key] > max) errors.push(`limits.${key} must be between ${min} and ${max}.`);
