@@ -235,7 +235,8 @@
       state.signalStrengthPct = null;
       state.signal = state.modelProbability >= 0.53 ? "long" : "flat";
     } else {
-      state.fastEma = ema(prices.slice(-12), 12);
+      // Both averages run over the same history, like the backtest's EMA 12/26 rule.
+      state.fastEma = ema(prices, 12);
       state.slowEma = ema(prices, 26);
       state.signalStrengthPct = Math.abs(state.fastEma - state.slowEma) / validQuote.price * 100;
       state.modelProbability = null;
