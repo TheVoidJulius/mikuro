@@ -121,3 +121,20 @@ test("the 12-snapshot EMA uses the whole history, the same way as the 26-snapsho
   assert.ok(Math.abs(state.fastEma - fullEma(12)) < 1e-9);
   assert.ok(Math.abs(state.slowEma - fullEma(26)) < 1e-9);
 });
+
+test("the ML challenger keeps refitting after the sample history reaches its cap", () => {
+  const prices = Array.from({ length: 2_100 }, (_, index) => 100 + Math.sin(index / 5) * 0.5);
+  const fitsAt = [];
+  let fits = 0;
+  // No costs and wide limits, so the risk guards do not stop the run before the cap.
+  const again = arm("BTC-USD", { strategy: "ml-challenger", feePct: 0, slippagePct: 0, maxDailyLossPct: 25, maxDrawdownPct: 50 });
+  prices.forEach((price, index) => {
+    const before = again.lastMlFitSamples;
+    const time = 1_800_000_000_000 + index * 30_000;
+    engine.step(again, quote(price, time), time);
+    if (again.lastMlFitSamples !== before) { fits += 1; fitsAt.push(index + 1); }
+  });
+  assert.equal(again.samples.length, 2_000);
+  assert.ok(fitsAt[fitsAt.length - 1] > 2_000, `last refit was at snapshot ${fitsAt[fitsAt.length - 1]}`);
+  assert.ok(fits > 80);
+});

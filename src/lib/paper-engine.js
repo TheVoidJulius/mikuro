@@ -65,6 +65,7 @@
       modelProbability: null,
       mlModel: null,
       lastMlFitSamples: 0,
+      sampleCount: 0,
       trainingRows: 0,
       fastEma: null,
       slowEma: null,
@@ -167,6 +168,8 @@
     state.lastQuoteTime = validQuote.timestamp;
     state.lastPrice = validQuote.price;
     state.updatedAt = new Date(now).toISOString();
+    // samples is capped at SAMPLE_LIMIT, so count snapshots separately for the refit schedule.
+    state.sampleCount = (state.sampleCount ?? state.samples.length) + 1;
     state.samples.push({ time: validQuote.timestamp, price: validQuote.price });
     state.samples = state.samples.slice(-SAMPLE_LIMIT);
 
@@ -222,11 +225,11 @@
         state.signal = "warming";
         return { action: "none", reason: `${MikuroBacktest.minimumMlObservations - state.samples.length} snapshots remain before ML training is available.` };
       }
-      if (!state.mlModel || state.samples.length - state.lastMlFitSamples >= 24) {
+      if (!state.mlModel || state.sampleCount - state.lastMlFitSamples >= 24) {
         const training = MikuroBacktest.trainMlModel(prices.map((close) => ({ close })));
         state.mlModel = training.model;
         state.trainingRows = training.trainingRows;
-        state.lastMlFitSamples = state.samples.length;
+        state.lastMlFitSamples = state.sampleCount;
       }
       const candlePrices = prices.map((close) => ({ close }));
       state.modelProbability = MikuroBacktest.predictMlProbability(state.mlModel, candlePrices);
