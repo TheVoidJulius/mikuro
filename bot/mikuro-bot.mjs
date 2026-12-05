@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ccxt from "ccxt";
 import {
-  applyFill, decide, equity, freshState, halt, planOrder, quoteProblem, riskBreach, rollDay, validateConfig,
+  applyFill, decide, equity, fillFromOrder, freshState, halt, planOrder, quoteProblem, riskBreach, rollDay, validateConfig,
 } from "./core.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -105,10 +105,7 @@ async function placeOrder(plan) {
   if ((!order.filled || !order.average) && exchange.has.fetchOrder) {
     try { order = await exchange.fetchOrder(order.id, config.symbol); } catch { /* keep the create response */ }
   }
-  const amount = order.filled || order.amount || 0;
-  const price = order.average || order.price || plan.price;
-  const feeCost = order.fee?.currency === config.symbol.split("/")[1] ? order.fee.cost : amount * price * fee;
-  return { id: order.id, side: plan.action, amount, price, cost: amount * price, fee: feeCost, time: new Date().toISOString(), status: order.status };
+  return { ...fillFromOrder(order, plan, config.symbol, fee), time: new Date().toISOString() };
 }
 
 async function check() {

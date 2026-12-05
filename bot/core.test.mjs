@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  LIVE_CONFIRMATION, applyFill, decide, equity, freshState, halt, planOrder, quoteProblem, riskBreach, rollDay, validateConfig,
+  LIVE_CONFIRMATION, applyFill, decide, equity, fillFromOrder, freshState, halt, planOrder, quoteProblem, riskBreach, rollDay, validateConfig,
 } from "./core.mjs";
 
 const config = validateConfig({
@@ -152,4 +152,19 @@ test("fills: an order with no readable fill leaves the position and equity finit
   assert.equal(state.orders[0].unfilled, true);
   assert.ok(Number.isFinite(equity(state, config, 31_000)));
   assert.equal(riskBreach(state, config, 31_000), null);
+});
+
+test("fills: a buy fee taken in the base coin is removed from the coins the bot holds", () => {
+  const plan = { action: "buy", price: 50_000 };
+  const fill = fillFromOrder({ id: "1", filled: 0.001, average: 50_000, fee: { currency: "BTC", cost: 0.000001 } }, plan, "BTC/USDT");
+  assert.equal(fill.amount, 0.000999);
+  assert.ok(Math.abs(fill.fee - 0.05) < 1e-9);
+  const quoteFee = fillFromOrder({ id: "2", filled: 0.001, average: 50_000, fee: { currency: "USDT", cost: 0.05 } }, plan, "BTC/USDT");
+  assert.equal(quoteFee.amount, 0.001);
+  assert.equal(quoteFee.fee, 0.05);
+  // After buying and selling exactly what it holds, the bot is flat again, not stuck with dust.
+  const state = freshState(config);
+  applyFill(state, fill, 1);
+  applyFill(state, fillFromOrder({ id: "3", filled: fill.amount, average: 50_000, fee: { currency: "USDT", cost: 0.05 } }, { action: "sell", price: 50_000 }, "BTC/USDT"), 2);
+  assert.equal(state.positionQty, 0);
 });
