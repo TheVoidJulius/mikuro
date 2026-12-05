@@ -178,3 +178,23 @@ test("fills: a buy fee taken in the base coin is removed from the coins the bot 
   applyFill(state, fillFromOrder({ id: "3", filled: fill.amount, average: 50_000, fee: { currency: "USDT", cost: 0.05 } }, { action: "sell", price: 50_000 }, "BTC/USDT"), 2);
   assert.equal(state.positionQty, 0);
 });
+
+test("config: built-in rule settings must be real numbers in range", () => {
+  const withParams = (rule, params) => ({ ...config, strategy: { rule, params } });
+  assert.doesNotThrow(() => validateConfig(withParams("ema", { fast: 8, slow: 50 })));
+  assert.doesNotThrow(() => validateConfig(withParams("rsi", {})));
+  // A string would be concatenated inside the EMA formula (2 / ("12" + 1)) and silently skew it.
+  assert.throws(() => validateConfig(withParams("ema", { fast: "12" })), /strategy.params.fast/);
+  assert.throws(() => validateConfig(withParams("ema", { fast: 30, slow: 20 })), /fast must be smaller/);
+  assert.throws(() => validateConfig(withParams("rsi", { buyBelow: 60, sellAbove: 40 })), /buyBelow must be smaller/);
+  assert.throws(() => validateConfig(withParams("donchian", { entry: 20.5 })), /whole number/);
+  assert.throws(() => validateConfig(withParams("bollinger", { lenght: 20 })), /not a setting/);
+});
+
+test("config: rejects lookbacks longer than the candles the bot fetches", () => {
+  const custom = (block) => ({ ...config, strategy: { rule: "custom", params: { buy: [block], sell: [{ kind: "stop_loss", value: 3 }] } } });
+  assert.throws(() => validateConfig(custom({ kind: "ma_cross", fast: 50, slow: 400, op: "above" })), /looks back 400 candles/);
+  assert.throws(() => validateConfig(custom({ kind: "change", lookback: 500, op: "above", value: 1 })), /looks back 500 candles/);
+  assert.doesNotThrow(() => validateConfig(custom({ kind: "ma_cross", fast: 50, slow: 200, op: "above" })));
+  assert.throws(() => validateConfig({ ...config, strategy: { rule: "ema", params: { slow: 400 } } }), /strategy.params.slow/);
+});
