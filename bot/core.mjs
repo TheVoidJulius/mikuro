@@ -157,9 +157,10 @@ export function planOrder({ state, config, decision, ticker, balances, market })
   if (state.paused) return { action: "none", reason: "Paused." };
   if (decision.want === "wait") return { action: "none", reason: decision.reason };
   if (decision.candleTime <= state.lastActedCandle) return { action: "none", reason: "Already acted on this candle." };
-  if (state.tradesToday >= config.limits.maxTradesPerDay) return { action: "none", reason: "Daily trade limit reached." };
 
   if (decision.want === "long" && state.positionQty === 0) {
+    // The daily cap limits new risk only; it never blocks the sale that closes a position.
+    if (state.tradesToday >= config.limits.maxTradesPerDay) return { action: "none", reason: "Daily trade limit reached." };
     const room = config.limits.capitalQuote + state.realizedPnl;
     const cost = Math.min(config.limits.maxOrderQuote, room, balances.quoteFree * 0.995);
     if (!(cost > 0) || cost < (market.minCost || 0)) {
