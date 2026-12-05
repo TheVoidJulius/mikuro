@@ -309,21 +309,34 @@
       openTrade = null;
     };
 
+    // A buy spends `exposure` of the account on coins and then holds that number of coins until
+    // the sell; the rest stays in cash. (Scaling equity by exposure * return every candle would
+    // instead rebalance back to the same share each candle, which no buy-and-hold trade does.)
+    let cash = equity;
+    let units = 0;
+    const valueAt = (price) => cash + units * price;
     for (let index = startIndex; index < candles.length - 1; index += 1) {
       const previousEquity = equity;
-      const previousClose = candles[index].close;
       const next = candles[index + 1];
-      equity *= 1 + position * exposure * (next.open / previousClose - 1);
 
       const target = signals[index] ? 1 : 0;
       if (target !== position) {
-        if (target) openTrade = { time: next.time, price: next.open, equity, bars: 0 };
-        equity *= 1 - Math.abs(target - position) * exposure * costPerSide;
-        if (!target) closeTrade(next.time, next.open, equity);
+        if (target) {
+          const atOpen = valueAt(next.open);
+          openTrade = { time: next.time, price: next.open, equity: atOpen, bars: 0 };
+          const invest = atOpen * exposure;
+          units = invest / next.open;
+          cash -= invest * (1 + costPerSide);
+        } else {
+          const proceeds = units * next.open;
+          cash += proceeds * (1 - costPerSide);
+          units = 0;
+          closeTrade(next.time, next.open, cash);
+        }
         transitions += 1;
       }
       position = target;
-      equity *= 1 + position * exposure * (next.close / next.open - 1);
+      equity = valueAt(next.close);
       if (position) {
         barsInMarket += 1;
         openTrade.bars += 1;
@@ -338,7 +351,9 @@
     if (position) {
       const previousEquity = equity;
       const last = candles[candles.length - 1];
-      equity *= 1 - exposure * costPerSide;
+      cash += units * last.close * (1 - costPerSide);
+      units = 0;
+      equity = cash;
       closeTrade(last.time, last.close, equity);
       transitions += 1;
       periodReturns.push(equity / previousEquity - 1);
