@@ -262,3 +262,16 @@ test("a backtest uses the custom rule's own blocks, not the defaults", () => {
   assert.equal(never.ema.trades, 0);
   assert(often.ema.trades > 0);
 });
+
+test("a partial-exposure trade holds the coins it bought instead of rebalancing every candle", () => {
+  const candles = makeCandles();
+  const result = globalThis.MikuroBacktest.run(candles, settings);
+  const split = Math.floor((candles.length * 70) / 100);
+  const exposure = settings.exposurePct / 100;
+  const cost = (settings.feePct + settings.slippagePct) / 100;
+  const entry = candles[split + 1].open;
+  const exit = candles[candles.length - 1].close;
+  const coins = (settings.initialCapital * exposure) / entry;
+  const expected = settings.initialCapital * (1 - exposure * (1 + cost)) + coins * exit * (1 - cost);
+  assert.ok(Math.abs(result.benchmark.finalEquity - expected) < 1e-6, `${result.benchmark.finalEquity} vs ${expected}`);
+});
