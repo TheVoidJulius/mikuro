@@ -112,3 +112,12 @@ test("warms and refits the experimental ML paper challenger using earlier snapsh
   assert(state.trainingRows >= 40);
   assert.equal(state.lastMlFitSamples, 62);
 });
+
+test("the 12-snapshot EMA uses the whole history, the same way as the 26-snapshot one", () => {
+  const state = arm();
+  const prices = Array.from({ length: 60 }, (_, index) => 100 + Math.sin(index / 4));
+  feed(state, prices);
+  const fullEma = (period) => prices.reduce((average, price, index) => (index ? average + (price - average) * (2 / (period + 1)) : price), 0);
+  assert.ok(Math.abs(state.fastEma - fullEma(12)) < 1e-9);
+  assert.ok(Math.abs(state.slowEma - fullEma(26)) < 1e-9);
+});
