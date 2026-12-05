@@ -89,6 +89,16 @@ test("plan: respects the daily trade limit", () => {
   assert.equal(planOrder({ state, config, decision: { want: "long", candleTime: 10 }, ticker: ticker(100), balances: { quoteFree: 1000, baseFree: 0 }, market }).reason, "Daily trade limit reached.");
 });
 
+test("plan: the daily trade limit never blocks selling an open position", () => {
+  const state = freshState(config);
+  state.positionQty = 0.5;
+  state.entryPrice = 100;
+  state.tradesToday = config.limits.maxTradesPerDay;
+  const plan = planOrder({ state, config, decision: { want: "flat", candleTime: 10 }, ticker: ticker(100), balances: { quoteFree: 0, baseFree: 0.5 }, market });
+  assert.equal(plan.action, "sell");
+  assert.equal(plan.amount, 0.5);
+});
+
 test("fills: profit and fees are tracked on the bot's own position", () => {
   const state = freshState(config);
   applyFill(state, { side: "buy", amount: 0.5, price: 100, cost: 50, fee: 0.05 }, 1);
