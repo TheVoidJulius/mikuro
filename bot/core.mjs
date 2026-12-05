@@ -176,6 +176,29 @@ export function planOrder({ state, config, decision, ticker, balances, market })
   return { action: "none", reason: decision.want === "long" ? "Already holding; keeping the position." : "Already in cash; nothing to do." };
 }
 
+/**
+ * Reads an exchange order (CCXT shape) into a fill. Fees are always returned in the quote coin.
+ * Many exchanges (Binance, for one) take a buy's fee out of the coins received, so the bot holds
+ * `filled - fee`. Counting the full `filled` would leave the bot believing it owns dust it can
+ * never sell, which blocks every later buy ("Already holding").
+ */
+export function fillFromOrder(order, plan, symbol, takerFee = 0.001) {
+  const [base, quote] = symbol.split("/");
+  let amount = order.filled || order.amount || 0;
+  const price = order.average || order.price || plan.price;
+  const feeCost = Number(order.fee?.cost);
+  let fee;
+  if (order.fee?.currency === quote && Number.isFinite(feeCost)) {
+    fee = feeCost;
+  } else if (order.fee?.currency === base && Number.isFinite(feeCost)) {
+    if (plan.action === "buy") amount = Math.max(0, amount - feeCost);
+    fee = feeCost * price;
+  } else {
+    fee = amount * price * takerFee;
+  }
+  return { id: order.id, side: plan.action, amount, price, cost: amount * price, fee, status: order.status };
+}
+
 /** Updates state after a filled order. fill = { side, amount, price, cost, fee, id, time }. */
 export function applyFill(state, fill, candleTime) {
   // An order the exchange reports with no filled amount or price (still open, or the fill could
