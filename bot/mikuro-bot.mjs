@@ -126,6 +126,10 @@ async function check() {
       halt(state, breach.kind, breach.reason);
       log(`SAFETY STOP: ${breach.reason}`);
       if (state.positionQty > 0) await flatten("safety stop");
+    } else if (state.halted && state.positionQty > 0) {
+      // A stop whose sale failed (exchange error, network) must not leave coins held forever.
+      log(`Still stopped (${state.haltReason}) and holding coins; trying to sell again.`);
+      await flatten(`retry after ${state.haltKind || "stop"}`);
     }
 
     const decision = decide(closed, config.strategy);
