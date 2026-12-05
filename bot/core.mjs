@@ -178,6 +178,15 @@ export function planOrder({ state, config, decision, ticker, balances, market })
 
 /** Updates state after a filled order. fill = { side, amount, price, cost, fee, id, time }. */
 export function applyFill(state, fill, candleTime) {
+  // An order the exchange reports with no filled amount or price (still open, or the fill could
+  // not be read back) must not touch the position: 0 coins would make entryPrice 0/0 = NaN, and a
+  // NaN equity silently disables every risk limit.
+  const filled = Number.isFinite(fill.amount) && fill.amount > 0 && Number.isFinite(fill.price) && fill.price > 0;
+  if (!filled) {
+    state.lastActedCandle = candleTime;
+    state.orders = [{ ...fill, unfilled: true }, ...state.orders].slice(0, 100);
+    return state;
+  }
   if (fill.side === "buy") {
     const total = state.positionQty * state.entryPrice + fill.amount * fill.price;
     state.positionQty += fill.amount;

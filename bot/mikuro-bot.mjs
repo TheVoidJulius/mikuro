@@ -147,7 +147,9 @@ async function check() {
         const fill = await placeOrder(plan);
         applyFill(state, fill, decision.candleTime);
         appendFileSync(ordersLog, `${JSON.stringify({ mode: config.mode, exchange: config.exchange, symbol: config.symbol, ...fill })}\n`);
-        log(`Filled ${fill.side} ${fill.amount} at ${fill.price}${fill.simulated ? " (simulated)" : ""}.`);
+        log(fill.amount > 0
+          ? `Filled ${fill.side} ${fill.amount} at ${fill.price}${fill.simulated ? " (simulated)" : ""}.`
+          : `Sent ${fill.side} order ${fill.id} but could not read a fill (status ${fill.status || "unknown"}). Check your exchange account.`);
       }
     }
     save();

@@ -142,3 +142,14 @@ test("decide: a custom rule drives the bot's decisions", () => {
   assert.equal(decide(candles(120, (i) => 100 + i), custom).want, "long");
   assert.equal(decide(candles(120, (i) => 300 - i), custom).want, "flat");
 });
+
+test("fills: an order with no readable fill leaves the position and equity finite", () => {
+  const state = freshState(config);
+  applyFill(state, { side: "buy", amount: 0, price: 30_000, cost: 0, fee: 0, id: "o1" }, 1_700_000_000);
+  assert.equal(state.positionQty, 0);
+  assert.equal(state.entryPrice, 0);
+  assert.equal(state.lastActedCandle, 1_700_000_000);
+  assert.equal(state.orders[0].unfilled, true);
+  assert.ok(Number.isFinite(equity(state, config, 31_000)));
+  assert.equal(riskBreach(state, config, 31_000), null);
+});
