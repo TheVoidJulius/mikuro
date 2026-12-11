@@ -12,6 +12,15 @@ The website only ever uses pretend money. Real-money trading happens only in the
 
 Mikuro is a cat who helps you learn trading: check live crypto prices, test trading ideas on real history, practice with a pretend-money bot, and, when you're ready, run the same rules automatically on your own exchange account. Simple on the surface (a kid can use it), with the full research tools one tap away.
 
+## Docs
+
+| If you want to… | Read |
+| --- | --- |
+| Use the website | Just open [mikuro.vercel.app](https://mikuro.vercel.app); the **?** button replays the tour |
+| Run the auto-trading bot, see which exchanges work in your country, or do a first testnet run | [docs/LIVE-TRADING.md](docs/LIVE-TRADING.md) and [bot/README.md](bot/README.md) |
+| Run Mikuro locally, set up Supabase sign-in, add the AI key, or deploy your own copy | [docs/SETUP.md](docs/SETUP.md) |
+| Understand how it's built and how it stays safe | [How it's built](#how-its-built) below |
+
 ## The app
 
 - **Home**: Mikuro reacts to the market (happy on green days, shocked on red ones, asleep when prices are off) and keeps a diary of what it did.
@@ -170,4 +179,4 @@ Exchanges by country, setup and the full safety checklist: **[docs/LIVE-TRADING.
 
 ## Status
 
-v1.0. Working and deployed: prices, alerts, backtests, the rule builder, practice trading, badges, sign-in and sync, the AI explainer (once a key is added) and the bot in dry run. The bot's testnet and live modes depend on your exchange account and should be tried on testnet first. Nothing here is financial advice.
+v1.0. Working and deployed: prices, alerts, backtests, the rule builder, practice trading, badges, sign-in and sync, the AI explainer (once a key is added) and the bot in dry run. The bot's testnet and live modes depend on your exchange account and should be tried on testnet first. Remaining setup steps are listed under [Open items](docs/SETUP.md#open-items). Nothing here is financial advice.
