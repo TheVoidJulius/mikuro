@@ -70,6 +70,41 @@ The limits have minimums and maximums in code, so a typo cannot switch them off.
 6. **Open your bot's dashboard** at [http://127.0.0.1:8787](http://127.0.0.1:8787). It is served by the bot on your own computer and shows its money, position, reasoning, orders and limits, with Pause, Resume and Kill buttons.
    You can also connect the **Bot** page on [mikuro.vercel.app](https://mikuro.vercel.app/#/bot) using the address and token the bot prints, but newer browsers may block websites from reaching your own computer; the dashboard always works.
 
+## Your first testnet run (Binance, free, about 10 minutes)
+
+A testnet is a practice copy of the exchange: real order system, fake free money. It proves your key works, orders are accepted and the bot reads the fills correctly, before any real money is involved. Do this once before `live`.
+
+1. **Get a testnet key.** Go to [testnet.binance.vision](https://testnet.binance.vision), log in with GitHub, and click **Generate HMAC_SHA256 Key**. Copy the API key and secret. They only work on the testnet, and the account comes with fake balances.
+2. **Put the key in `.env`.** In the `bot` folder, copy `.env.example` to `.env` and fill in:
+
+   ```
+   EXCHANGE_API_KEY=your testnet key
+   EXCHANGE_API_SECRET=your testnet secret
+   ```
+
+   Never paste keys into chats, screenshots, issues or the website.
+3. **Switch the mode.** In `bot/config.json`, set `"mode": "testnet"` (keep `"exchange": "binance"`).
+4. **Optional: trade sooner.** The default (1-hour candles, EMA 12/26) can take a day or more to make its first trade. For a quick check, use 15-minute candles and faster averages, which usually trade within a few hours:
+
+   ```json
+   "timeframe": "15m",
+   "strategy": { "rule": "ema", "params": { "fast": 5, "slow": 20 } },
+   ```
+
+   Put the defaults back before going live; this setting is for testing only.
+5. **Start it** from the `bot` folder with `npm start`, and open [http://127.0.0.1:8787](http://127.0.0.1:8787).
+6. **Check the result.** It worked when:
+   - the dashboard says **testnet** and shows a balance without errors,
+   - after a buy and a sell, both appear in the dashboard's order list and in `bot/data/orders.jsonl`,
+   - the money and position on the dashboard match what the testnet account shows,
+   - **Kill** sells the bot's coins and stops it.
+
+   If it fails, copy the error message from the terminal (never the key) and open an issue or ask for help.
+
+The testnet key cannot be used for `live`. For real money, make a new key on the real exchange.
+
+Each mode and coin pair keeps its own saved state in `bot/data/` (`state-<exchange>-<mode>-<pair>.json`), so testnet results never mix with live ones. Delete that file to start a mode fresh.
+
 ## Going to testnet, then live
 
 1. **Create an API key** on your exchange (or its testnet site for `testnet` mode) with **only "read" and "spot trading" permissions**. **Never enable withdrawals.** If the exchange offers it, restrict the key to your computer's IP address.
