@@ -1,7 +1,7 @@
 {
   "name": "mikuro",
   "private": true,
-  "description": "Trading research workspace: backtests and a paper-only engine on Coinbase public data.",
+  "description": "Mikuro: learn crypto trading with a cat. Live prices, backtests, a rule builder, pretend-money practice and an optional self-hosted trading bot.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
